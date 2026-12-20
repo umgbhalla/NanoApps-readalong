@@ -233,6 +233,35 @@ class LiveAppTests(unittest.TestCase):
         self.assertEqual(m.word(m.res_addr('g_launch_count')), 0)
         self.assertEqual(m.word(m.res_addr('s_app_entry')), 0)
 
+    def test_stale_cur_app_tap_tears_down_before_refresh_and_launches(self):
+        m = self.boot()
+        # Simulate an app left current after Now Playing covered it (dst=8) and
+        # the user went Home without the covered view's exit-begin teardown.
+        stale_id = 0x10000001
+        m.word(m.res_addr('s_cur_app_id'), stale_id)
+        traces = []
+        def on_trace(uc):
+            traces.append((m.string(uc.reg_read(UC_ARM_REG_R0)),
+                           uc.reg_read(UC_ARM_REG_R0 + 1),
+                           uc.reg_read(UC_ARM_REG_R0 + 2)))
+            m.ret(0)
+        m.extra_handlers[m.res_addr('hb_trace_log') & ~1] = on_trace
+        launched = []
+        def on_launch(uc):
+            launched.append((uc.reg_read(UC_ARM_REG_R0),
+                             m.string(uc.reg_read(UC_ARM_REG_R0 + 1) + 24)))
+            m.ret(0)
+        m.extra_handlers[m.res_addr('hb_app_launch') & ~1] = on_launch
+        def raw_message(uc):
+            output = m.word(uc.reg_read(UC_ARM_REG_SP))
+            uc.mem_write(output, b'sbitem.hb.first.clicked\0')
+            m.ret(2)
+        m.extra_handlers[m.res_addr('hb_silver_rawmsg') & ~1] = raw_message
+        self.assertEqual(m.call(m.res_addr('rawmsg_hook'), (0x1111, 0)), 1)
+        self.assertEqual(m.word(m.res_addr('s_cur_app_id')), 0)
+        self.assertIn(('STALETE ', stale_id, 0), traces)
+        self.assertEqual(launched, [(0x1111, 'hb.first')])
+
     def test_executable_checksum_is_checked_before_publishing_code(self):
         m = self.boot()
         path, out = 0x09d00000, 0x09d00100

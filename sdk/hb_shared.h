@@ -46,6 +46,20 @@ typedef struct {
     volatile uint32_t reserved;
 } hb_preboot_t;
 
+
+/* ---- ReadAlong media-key mailbox (appended, version unchanged) ------------
+ * The resident's global HandlePlayPause hook consumes the physical Play/Pause
+ * action while the foreground app has set claim=1, and bumps seq/action for the
+ * app to service in its frame callback. Older residents end before this field;
+ * check magic == HB_RA_MEDIA_MAGIC before touching it. */
+#define HB_RA_MEDIA_MAGIC 0x52414D44u   /* 'DMAR' */
+typedef struct {
+    volatile uint32_t magic;
+    volatile uint32_t seq;
+    volatile uint32_t action;   /* 1 = toggle play/pause */
+    volatile uint32_t claim;    /* 1 while ReadAlong owns the physical key */
+} hb_ra_media_t;
+
 typedef struct hb_shared {
     uint32_t magic;                       /* HB_SHARED_MAGIC                     */
     uint32_t version;                     /* HB_SHARED_VERSION                   */
@@ -76,6 +90,12 @@ typedef struct hb_shared {
     /* Appended (version unchanged): networking over Bluetooth tethering, see hb_net.h.
      * Check net.magic == HB_NET_SLOT_MAGIC first: older residents end before it. */
     hb_net_slot_t net;
+    /* Appended, self-identifying extension; old apps ignore it. The AAP app
+     * must validate magic, ABI and size before accessing resident-owned state. */
+    uint32_t aap_magic;
+    void *aap_state;
+    /* Appended (version unchanged): ReadAlong media-key mailbox. */
+    hb_ra_media_t ra_media;
 } hb_shared_t;
 
 /* Set by the image's entry (resident: its own block; app: the entry argument). */

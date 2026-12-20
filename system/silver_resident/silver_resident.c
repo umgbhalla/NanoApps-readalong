@@ -168,6 +168,16 @@ static const hb_net_api_t *hb_net_get(void)
 
 #define HB_MAX_APPS 64   /* registrar arrays + pagination cap (6/page x 10 pages) */
 
+/* TSilverGlobalCntlr action dispatcher (global controller, distinct from the
+ * Home controller vtable 0x087cb9dc). Physical Play/Pause releases arrive as
+ * the action "HandlePlayPause"; when ReadAlong has claimed the media key we
+ * consume it before the stock player/Now Playing navigation can run. */
+#define HB_SILVER_GLOBAL_VTABLE         0x087a8f24u
+#define HB_SILVER_GLOBAL_DISPATCH_SLOT  0x190u
+#define HB_SILVER_GLOBAL_DISPATCH_ORIG  0x0823e521u
+#define HB_ACTION_SUPPORTED_SENTINEL    0xdeadbeefu
+static int ra_global_action_hook(void *self, const char *name, void *msg);
+
 /* The direct-cave boot candidate leaves a read-only C6 reporter at this
  * firmware-owned address.  Guard every write with its magic so this resident
  * remains harmless when launched by an older/public bootstrap. */
@@ -964,6 +974,9 @@ static void hb_surface_teardown(void)
     HB_APP_AUX_BLOCK = 0;
     s_surface_arena = 0;
     s_cur_app_id = 0;
+    /* Release any ReadAlong media-key claim when the app tears down. */
+    s_shared.ra_media.claim = 0;
+    s_shared.ra_media.action = 0;
     /* Sockets belong to the app that opened them; the tethering link itself
      * stays up for the next app. */
     if (s_net_api)
@@ -1756,6 +1769,16 @@ static int rawmsg_hook(void *self, void *msg)
     }
     int r = hb_silver_rawmsg(self, msg, "sbitem.hb.", ".clicked", ev, sizeof ev);
     if (r == HB_SILVER_RAWMSG_CLAIMED) {
+        /* A custom Home item can only be tapped while Home is showing. If an app
+         * is still marked current here, its exit-begin teardown was skipped
+         * (e.g. Now Playing covered the app with dst=8, then Home was shown
+         * without calling the covered view's exit hook). Left set, the check in
+         * hb_refresh_apps() rejects this refresh and every custom Home tap is
+         * swallowed until reboot. Finish that stale teardown before refreshing. */
+        if (s_cur_app_id) {
+            hb_trace_log("STALETE ", s_cur_app_id, 0);
+            hb_surface_teardown();
+        }
         if (!hb_refresh_apps(0)) return 1;
         /* ev = "sbitem.<sbid>.clicked"; sbid ("hb.<folder>") begins after "sbitem."
          * (7 chars) and runs to ".clicked". Match it against the registry by sbid
@@ -1785,6 +1808,11 @@ static int rawmsg_hook(void *self, void *msg)
 __attribute__((section(".text.hook"), used, noinline))
 static int action_hook(void *self, const char *name, void *msg)
 {
+    /* AAP channel upkeep: this dispatch hook is the context where opening the
+     * channel is known safe (the app's own heap context killed the device).
+     * No-op unless the user asked (Connect) and an AVDTP link exists. */
+    hb_aap_poll();
+
     /* Bluetooth serial link upkeep (hb_bt.h). This dispatch hook is the context n7airpods proved
      * safe for L2CAP work. Cheap when idle; opens nothing until an app asks. */
     bt_serial_poll();
@@ -1802,6 +1830,15 @@ static int action_hook(void *self, const char *name, void *msg)
         hb_trace_log("DOCKFIX ", (uint32_t)dock_fix, 0);
         hb_boot_report(0x154u, (uint32_t)bt_fix);
         hb_boot_report(0x158u, (uint32_t)dock_fix);
+        {   /* BT flight recorder (btlog.c): observation only; /Apps/Data/btlog.off disables */
+            int btl = btlog_install();
+            hb_trace_log("BTLOG   ", (uint32_t)btl, btlog_block());
+            hb_boot_report(0x14cu, btlog_block());   /* free word: launch log ends at 0x14c */
+        }
+        {   /* Device-ID record: Apple's Bluetooth-SIG vendor id (did_spoof.c); /Apps/Data/did.on enables (off by default) */
+            int did = did_spoof_install();
+            hb_trace_log("DIFIX   ", (uint32_t)did, 0);
+        }
         hb_silver_patch_function_stock(ADDR_GETRESOURCE, (void *)&getres_hook,
                                        s_getres_tramp,
                                        GETRES_STOCK, sizeof GETRES_STOCK);
@@ -1936,6 +1973,29 @@ static int action_hook(void *self, const char *name, void *msg)
         if (!*want && !*p) return 1;
     }
     return ((dispatch_t)HB_SILVER_HOME_DISPATCH_ORIG)(self, name, msg);
+}
+
+/* Global controller action dispatcher hook (TSilverGlobalCntlr). Only consumes
+ * HandlePlayPause while the foreground app has set ra_media.claim; everything
+ * else (and all play/pause presses outside ReadAlong) forwards to stock. */
+static int ra_global_action_hook(void *self, const char *name, void *msg)
+{
+    if (name) {
+        const char *p = name, *want = "HandlePlayPause";
+        while (*want && *want == *p) { want++; p++; }
+        if (!*want && !*p) {
+            if (s_shared.ra_media.magic == HB_RA_MEDIA_MAGIC &&
+                s_shared.ra_media.claim) {
+                if ((uintptr_t)msg != HB_ACTION_SUPPORTED_SENTINEL) {
+                    s_shared.ra_media.action = 1;
+                    s_shared.ra_media.seq++;
+                    hb_trace_log("RAPHK   ", s_cur_app_id, s_shared.ra_media.seq);
+                }
+                return 1;   /* consumed: no stock player start, no Now Playing push */
+            }
+        }
+    }
+    return ((dispatch_t)HB_SILVER_GLOBAL_DISPATCH_ORIG)(self, name, msg);
 }
 
 /* ---- Settings: Tethering row and native screen --------------------------------
@@ -2989,6 +3049,8 @@ void payload_entry(void *image_base, uint32_t image_span, uint32_t resident_vers
     s_shared.bt.get   = bt_serial_api;
     s_shared.bt.magic = HB_BT_SLOT_MAGIC;
     hb_shared = &s_shared;
+    s_shared.ra_media.magic = HB_RA_MEDIA_MAGIC;
+    hb_aap_init();
 
     /* Find the previous boot's ring (DRAM survives a panic reboot) before our
      * own ring is stamped; action_hook writes the copy to disk. */
@@ -3034,8 +3096,15 @@ void payload_entry(void *image_base, uint32_t image_span, uint32_t resident_vers
      * hardcoded original). */
     uint32_t p3 = hb_silver_uitask_hook(TEMPLATE_VTABLE, TEMPLATE_LAYERS_SLOT,
                                         (void *)&templ_hook);
+    uint32_t p4 = 0;
+    if (*(volatile uint32_t *)(uintptr_t)0x087a90b4u == HB_SILVER_GLOBAL_DISPATCH_ORIG) {
+        p4 = hb_silver_uitask_hook(HB_SILVER_GLOBAL_VTABLE,
+                                   HB_SILVER_GLOBAL_DISPATCH_SLOT,
+                                   (void *)&ra_global_action_hook);
+    }
     hb_trace_log("ARMED   ", p1, p2);
     hb_trace_log("ARMEDCML", p3, 0);
+    hb_trace_log("ARMEDGLB", p4, 0);
     hb_install_status_icons();
     hb_install_settings_row();
 

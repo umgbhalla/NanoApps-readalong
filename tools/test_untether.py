@@ -112,6 +112,8 @@ class ChainMachine:
 
         self.uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
         self.uc.mem_map(0x08000000, 0x02000000)
+        # Hardware timer block read by hb_time_uptime_ms (and the AAP poll).
+        self.uc.mem_map(0x3c700000, 0x00001000)
         self.uc.mem_write(0x08d00000, b"TestAction\0")
         self.boot_payload_entry, self.boot_span, self.boot_expected = load_hrl(
             self.uc, self.boot_blob, BOOT_BASE)

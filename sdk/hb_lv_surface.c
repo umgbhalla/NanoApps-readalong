@@ -38,9 +38,30 @@ static uint32_t tick_cb(void)
  * when s_draw == s_fb it's an in-place alpha-fixup. */
 static unsigned int *s_draw;   /* LVGL draw buffer base (GPU pixel buffer pixels or s_fb) */
 
+/* HB_LV_BACKBUF (opt-in per app): render into a private, CACHED back buffer instead of straight into the
+ * display framebuffer, and let the flush copy only the dirty rectangles out. LVGL's software renderer
+ * reads and writes every pixel it blends; on the framebuffer (not cached) each of those is a slow bus
+ * access, on ordinary heap memory they hit the cache. The cost moves to one write-only copy per dirty
+ * rectangle, which the flush already does. The measured full-page refresh of the AirPods page was
+ * about 100 ms rendering in place. `hb_lv_first_refresh_us` records the first full refresh for the app to log. */
+#ifdef HB_LV_BACKBUF
+#define HB_BACKBUF_PIXELS (240 * 432)
+static unsigned int s_back[HB_BACKBUF_PIXELS] __attribute__((aligned(32)));
+#endif
+unsigned int hb_lv_first_refresh_us;
+
 /* ---- flush (DIRECT mode) ---- */
+#ifdef HB_LV_BACKBUF
+/* Passive counters the app may log: time spent copying dirty rectangles out to the display, and how many
+ * pixels that was (so the trace can tell rendering from copying). Two timer reads per flush. */
+unsigned int hb_lv_flush_us, hb_lv_flush_px, hb_lv_flush_n;
+#endif
+
 static void flush_cb(lv_display_t *d, const lv_area_t *area, unsigned char *px)
 {
+#ifdef HB_LV_BACKBUF
+    unsigned int t0 = HWTIMER_CNTL;
+#endif
     unsigned int *src = s_draw;
     unsigned int *dst = (unsigned int *)lv_display_get_user_data(d);   /* s_fb */
     int fw = lv_display_get_horizontal_resolution(d);
@@ -51,6 +72,11 @@ static void flush_cb(lv_display_t *d, const lv_area_t *area, unsigned char *px)
         unsigned int *o = dst + y * fw + x1;
         for (x = 0; x < aw; x++) o[x] = s[x] | 0xff000000u;
     }
+#ifdef HB_LV_BACKBUF
+    hb_lv_flush_us += HWTIMER_CNTL - t0;
+    hb_lv_flush_px += (unsigned int)(aw * (y2 - y1 + 1));
+    hb_lv_flush_n++;
+#endif
     lv_display_flush_ready(d);
 }
 
@@ -130,6 +156,41 @@ void lv_surface_frame(void)
    Exposed so an app's frame cb can target it with hardware 2D (hb_compositor). */
 static void *s_fb;
 static int   s_fbw, s_fbh;
+
+#ifdef HB_LV_BACKBUF
+/* hb_lv_present565 (HB_LV_BACKBUF apps): put a window of a ready-made RGB565 picture on the display
+ * directly, without LVGL's renderer. `pic` is the picture (row stride `stride` bytes, `pic_h` rows); the
+ * display shows rows sy .. sy+height-1. LVGL's generic RGB565 -> XRGB8888 image blend costs ~190 ns per
+ * pixel on the device (three multiplies and three byte stores per pixel), a full screen of it ~19 ms; this
+ * reads two pixels per word and writes whole words, so the cost is about that of writing display memory.
+ * The caller must keep LVGL from drawing meanwhile (lv_display_enable_invalidation(disp, false)) and
+ * invalidate the screen when it hands the display back. */
+/* RGB565 -> XRGB8888 with the SAME rounding as LVGL's own blend ((r5 * 2106) >> 8, (g6 * 1037) >> 8), through
+ * three small tables, so a presented frame and a frame LVGL draws from the same picture agree to the pixel. */
+static unsigned int s_pr[32], s_pg[64], s_pb5[32];
+static int s_ptab;
+void hb_lv_present565(const void *pic, int stride, int pic_h, int sy)
+{
+    int fw = s_fbw, fh = s_fbh, y, x;
+    if (!s_fb || !pic || (fw & 1) || (stride & 3)) return;
+    if (!s_ptab) {
+        for (x = 0; x < 32; x++) { s_pr[x] = (unsigned int)((x * 2106) >> 8) << 16; s_pb5[x] = (unsigned int)((x * 2106) >> 8); }
+        for (x = 0; x < 64; x++) s_pg[x] = (unsigned int)((x * 1037) >> 8) << 8;
+        s_ptab = 1;
+    }
+    if (sy + fh > pic_h) sy = pic_h - fh;
+    if (sy < 0) return;
+    for (y = 0; y < fh; y++) {
+        const unsigned int *src = (const unsigned int *)((const unsigned char *)pic + (unsigned)(sy + y) * (unsigned)stride);
+        unsigned int *o = (unsigned int *)s_fb + (unsigned)y * (unsigned)fw;
+        for (x = 0; x < fw / 2; x++) {
+            unsigned int two = src[x], a = two & 0xffffu, b = two >> 16;
+            o[2 * x]     = 0xff000000u | s_pr[a >> 11] | s_pg[(a >> 5) & 63u] | s_pb5[a & 31u];
+            o[2 * x + 1] = 0xff000000u | s_pr[b >> 11] | s_pg[(b >> 5) & 63u] | s_pb5[b & 31u];
+        }
+    }
+}
+#endif
 #ifdef HB_LV_COMPOSITOR
 static void *s_pb;   /* GPU pixel buffer handle backing s_draw */
 #endif
@@ -148,6 +209,9 @@ static void lv_surface_setup(void *fb, int w, int h)
        compositor-addressable GPU pixel buffer (the hardware unit can target it; the flush
        copies it out to s_fb). Fall back to direct-into-fb if allocation fails. */
     s_draw = (unsigned int *)fb;
+#ifdef HB_LV_BACKBUF
+    if ((unsigned)(w * h) <= (unsigned)HB_BACKBUF_PIXELS) s_draw = s_back;
+#endif
 #ifdef HB_LV_COMPOSITOR
     {
         /* Cached: the compositor draw unit clean+invalidates each filled region (svc#70),
@@ -190,7 +254,11 @@ static void lv_surface_setup(void *fb, int w, int h)
     lv_indev_set_scroll_limit(indev, 10);
 
     lv_app_main();          /* the app builds its UI */
-    lv_refr_now(s_disp);
+    {
+        unsigned int t0 = HWTIMER_CNTL;
+        lv_refr_now(s_disp);
+        hb_lv_first_refresh_us = HWTIMER_CNTL - t0;
+    }
 }
 
 /* Entry point. The resident calls entry(0, fb, w, h, shared) on EVERY launch; we set up
