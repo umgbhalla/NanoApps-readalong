@@ -118,6 +118,11 @@ The menu has everything else too: install a single app, add sample data, and rep
 
 NanoApps gives you a small C SDK ([`sdk/hb_sdk.h`](sdk/hb_sdk.h)) covering [display](sdk/hb_raw_surface.c), [multitouch](sdk/hb_surface_input.c), [buttons](sdk/hb_button.c), [accelerometer](sdk/hb_accel.c), [battery](sdk/hb_battery.c), [brightness](sdk/hb_brightness.c), [clock](sdk/hb_rtc.c), [filesystem](sdk/hb_fs.c), [audio](sdk/hb_audio.c), and the native UI integration ([home screen icons](sdk/hb_silver_icon.c), [screen surfaces](sdk/hb_lv_surface.c), [screenshots](sdk/hb_screenshot.c), [screen recording](sdk/hb_record.c)). Apps come in three surface kinds: [LVGL widgets](sdk/hb_lv_surface.c) (software-rendered), [OpenGL ES 1.1](sdk/gl.c) (GPU-accelerated 3D), and a [direct-framebuffer mode](sdk/hb_raw_surface.c) for fast immediate-mode drawing.
 
+This fork adds [streaming audio](docs/platform/P1.md), [foreground media keys](docs/platform/P2.md),
+[volume and button feedback](docs/platform/P2b.md), [two-finger gestures](docs/platform/P3.md)
+and an experimental [background player](docs/platform/P4.md). Run `make -C tests/platform test`
+for the host suite. See `apps/audio_demo`, `apps/touch2_demo` and `apps/narration` for examples.
+
 ### How `./start` works
 
 `./start` is the single entry point for everything: building, installing, scaffolding new apps, pulling screenshots, and repairing the disk. It connects directly to the iPod over USB on macOS and Linux. It finds the iPod's disk automatically by its SCSI model, so you never need to know the device node or give the volume a particular name.
