@@ -1,7 +1,7 @@
 #ifndef HB_BACKGROUND_H
 #define HB_BACKGROUND_H
 #include "hb_audio.h"
-#include "hb_shared.h"
+#include "hb_service.h"
 
 #define HB_BG_MAGIC 0x31474248u
 enum { HB_BG_STATUS, HB_BG_OPEN, HB_BG_PLAY, HB_BG_PAUSE, HB_BG_SEEK, HB_BG_CLOSE };
@@ -18,12 +18,8 @@ typedef struct hb_bg_message {
     hb_audio_state_t state;
 } hb_bg_message_t;
 
-typedef struct {
-    uint32_t magic, size;
-    int (*send)(uint32_t caller, hb_bg_message_t *message);
-} hb_bg_api_t;
-
-typedef const hb_bg_api_t *(*hb_bg_entry_t)(hb_shared_t *resident);
+typedef hb_service_api_t hb_bg_api_t;
+typedef hb_service_entry_t hb_bg_entry_t;
 
 static inline int hb_background(hb_bg_message_t *m)
 {

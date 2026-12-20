@@ -5,8 +5,9 @@
 static hb_shared_t private_state;
 static uint32_t owner, track;
 
-static int send(uint32_t caller, hb_bg_message_t *m)
+static int send(uint32_t caller, void *message)
 {
+    hb_bg_message_t *m = message;
     if (!caller || !m) return 0;
     int ok = 1;
     switch (m->op) {

@@ -1,0 +1,61 @@
+#ifndef HB_RESIDENT_SERVICES_H
+#define HB_RESIDENT_SERVICES_H
+#include "hb_background.h"
+#include "hb_position.h"
+
+/* Add one entry for each trusted native service. Never load a path supplied
+ * by a surface. A rejected image might have started work, so quarantine it
+ * for the boot. A missing file can be supplied on a later disk refresh. */
+typedef struct {
+    uint32_t id, bytes, open_op;
+    const char *path;
+    const hb_service_api_t *api;
+    int blocked;
+} service_slot_t;
+
+static service_slot_t directory[] = {
+    {HB_BG_MAGIC, sizeof(hb_bg_message_t), HB_BG_OPEN, "/Library/audiod.hbapp", 0, 0},
+    {HB_POSITION_V1, sizeof(hb_position_t), HB_POSITION_SAVE, "/Library/positiond.hbapp", 0, 0},
+};
+
+static int service_dispatch(uint32_t id, void *message, uint32_t bytes)
+{
+    if (!hb_shared || !hb_shared->foreground || !message || ((uintptr_t)message & 3u))
+        return 0;
+    for (unsigned i = 0; i < sizeof directory / sizeof directory[0]; ++i) {
+        service_slot_t *slot = &directory[i];
+        if (id != slot->id) continue;
+        if (bytes != slot->bytes || slot->blocked) return 0;
+        if (!slot->api) {
+            if (*(const uint32_t *)message != slot->open_op) return 0;
+            void *arena = 0;
+            uint8_t *base = 0;
+            uint32_t len, span, image, version;
+            slot->blocked = 1; /* no recursive initialization */
+            void *entry = hb_reloc_load_file_checked_at(slot->path, 0, &arena, &len,
+                                                         &base, &span, &image, &version);
+            if (!entry) {
+                slot->blocked = 0;
+                hb_trace_log("SVCFAIL", id, hb_reloc_file_status());
+                return 0;
+            }
+            const hb_service_api_t *api = ((hb_service_entry_t)entry)(hb_shared);
+            if (!api || api->magic != id || api->size != sizeof *api || !api->send) {
+                hb_trace_log("SVCBAD", id, version);
+                return 0;
+            }
+            slot->api = api;
+            slot->blocked = 0;
+            hb_trace_log("SVCREADY", id, span);
+        }
+        return slot->api->send(hb_shared->foreground, message);
+    }
+    return 0;
+}
+
+/* Preserve the P4 entry point for older surfaces. */
+static int hb_background_send(hb_bg_message_t *m)
+{
+    return service_dispatch(HB_BG_MAGIC, m, sizeof *m);
+}
+#endif

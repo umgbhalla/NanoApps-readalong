@@ -42,7 +42,7 @@
 #include "hb_app_catalog.h"
 #include "hb_shared.h"
 #include "hb_keys_dispatch.h"
-#include "hb_background.h"
+#include "services.h"
 #include "hb_nettest.h"
 #include "hb_sysfx.h"
 #include "hb_net.h"
@@ -166,36 +166,6 @@ static const hb_net_api_t *hb_net_get(void)
     hb_trace_log("NETDOK  ", (uint32_t)(uintptr_t)base, span);
     s_net_api = api;
     return api;
-}
-
-/* Like netd, keep the checked image outside the app arena array. Only OPEN
- * loads it. Looking for a player must not allocate memory on other launches. */
-static int hb_background_send(hb_bg_message_t *message)
-{
-    static const hb_bg_api_t *api;
-    static int incompatible;
-    if (!message || !hb_shared->foreground || incompatible) return 0;
-    if (!api) {
-        if (message->op != HB_BG_OPEN) return 0;
-        void *arena = 0;
-        uint8_t *base = 0;
-        uint32_t len, span, image, version;
-        void *entry = hb_reloc_load_file_checked_at("/Library/audiod.hbapp", 0,
-            &arena, &len, &base, &span, &image, &version);
-        if (!entry) {
-            hb_trace_log("BGFAIL", hb_reloc_file_status(), 0);
-            return 0;
-        }
-        const hb_bg_api_t *service = ((hb_bg_entry_t)entry)(hb_shared);
-        if (!service || service->magic != HB_BG_MAGIC || service->size != sizeof *api ||
-            !service->send) {
-            incompatible = 1;
-            return 0;
-        }
-        api = service;
-        hb_trace_log("BGREADY", span, version);
-    }
-    return api->send(hb_shared->foreground, message);
 }
 
 #define HB_MAX_APPS 64   /* registrar arrays + pagination cap (6/page x 10 pages) */
@@ -3159,7 +3129,8 @@ void payload_entry(void *image_base, uint32_t image_span, uint32_t resident_vers
     hb_trace_log("ARMED   ", p1, p2);
     hb_trace_log("ARMEDCML", p3, 0);
     s_shared.background = hb_background_send;
-    s_shared.services = HB_SERVICE_AUDIO;
+    s_shared.service = service_dispatch;
+    s_shared.services = HB_SERVICE_AUDIO | HB_SERVICE_DIRECTORY;
 #ifdef HB_VOLUME_EXPERIMENT
     install_volume_experiment();
 #endif
