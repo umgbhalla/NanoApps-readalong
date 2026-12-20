@@ -61,6 +61,15 @@ elif scenario == "audio_demo":
                 raise RuntimeError(f"PCM chain interruption: {row}")
         else:
             raise RuntimeError("missing six-second PCM drain")
+elif scenario == "keys":
+    lines = (work / 'trace.txt').read_text().splitlines()
+    entries = [(int(a, 16), int(b, 16)) for tag, a, b in map(str.split, lines)
+               if tag == "HBKEY"]
+    if entries != [(1, 1), (2, 2), (3, 3), (5, 4), (4, 5)]:
+        raise RuntimeError(f"unexpected gestures: {entries}")
+    for tag in ("HBDOWN", "HBUP"):
+        if sum(line.startswith(tag + " ") for line in lines) != 7:
+            raise RuntimeError(f"expected seven {tag} edges")
 elif scenario in ("touch2_demo", "feedback"):
     from PIL import Image
     run, = work.glob("nano7-run-*")
