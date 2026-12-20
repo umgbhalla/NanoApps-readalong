@@ -1,0 +1,53 @@
+/* Demo for the ReadAlong Lantern fixture staged by tests/platform/guest.py.
+ * Tap to pause/resume. The bottom red button closes the background stream. */
+#include "hb_background.h"
+#include "hb_raw_surface.h"
+#include "hb_sdk.h"
+
+static const hb_audio_mp3_t lantern = {
+    .present = 1, .format = "mp3-cbr-segments", .codec = "mp3",
+    .sample_rate = 22050, .channels = 1, .bitrate_kbps = 48,
+    .frame_samples = 576, .frames_per_segment = 1280, .preroll_frames = 4,
+    .total_frames = 1864, .segment_count = 2, .dir = "audio/seg",
+    .pattern = "s%04d.mp3", .duration_ms = 48692
+};
+static hb_bg_message_t m;
+static int down, last_second;
+
+void hb_raw_init(int w, int h)
+{
+    (void)w;
+    (void)h;
+    last_second = -1;
+    m.op = HB_BG_STATUS;
+    hb_background(&m);
+    if (m.owner) {
+        hb_trace_log("BGRETURN", m.state.pos_ms, m.owner);
+        return;
+    }
+    m.op = HB_BG_OPEN;
+    m.track = 1;
+    m.root = "/Data/ReadAlong/books/the-lantern-keeper";
+    m.stream = &lantern;
+    if (!hb_background(&m)) return;
+    m.op = HB_BG_PLAY;
+    hb_trace_log("BGSTART", hb_background(&m), 0);
+}
+
+void hb_raw_frame(const hb_spoint_t *p)
+{
+    m.op = HB_BG_STATUS;
+    if (p->down && !down)
+        m.op = p->y > 320 ? HB_BG_CLOSE : m.state.playing ? HB_BG_PAUSE : HB_BG_PLAY;
+    down = p->down;
+    int fresh = hb_background(&m);
+    if (fresh && last_second != m.state.pos_ms / 1000) {
+        last_second = m.state.pos_ms / 1000;
+        hb_trace_log("BGPOS", m.state.pos_ms, m.state.playing);
+    }
+    hb_raw_fill(0x132737);
+    hb_raw_disc(120, 172, 46, m.state.playing ? 0x47dcaf : 0x778899);
+    hb_raw_fill_rect(90, 342, 60, 42, 0xc44349);
+    if (m.state.duration_ms)
+        hb_raw_fill_rect(0, 278, (int)((int64_t)m.state.pos_ms*240/m.state.duration_ms), 6, 0x47dcaf);
+}

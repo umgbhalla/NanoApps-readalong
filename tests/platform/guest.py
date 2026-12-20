@@ -16,6 +16,7 @@ from wrap_resident_slot import wrap_slot
 parser = argparse.ArgumentParser()
 parser.add_argument('app', type=Path, help='ZIP from start package')
 parser.add_argument('scenario', type=Path)
+parser.add_argument('--audiod', action='store_true')
 args = parser.parse_args()
 steps = json.loads(args.scenario.read_text())
 ra.validate(steps)
@@ -35,5 +36,8 @@ boot.write_text(boot.read_text().replace("../../emulator/tools/", str(ra.TOOLS) 
 files = work / 'Files'
 (files / 'Library/resident.hbapp').write_bytes(wrap_slot(
     (ROOT / 'system/silver_resident/build/silver_resident.hbapp').read_bytes()))
+if args.audiod:
+    (files / 'Library/audiod.hbapp').write_bytes(wrap_slot(
+        (ROOT / 'system/audiod/build/audiod.hbapp').read_bytes()))
 ra.launch(opts, work, steps)
 print('PASS', work)

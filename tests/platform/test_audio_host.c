@@ -40,6 +40,7 @@
 #include "hb_heap.h"
 #include "hb_shared.h"
 #include "hba_engine.h"
+#include "../../sdk/hb_background.h"
 #include "hba_output.h"
 #include "minimp3.h"
 
@@ -531,7 +532,7 @@ static int g_info_only;   /* informational scenario: report, do not print FAIL *
 
 static uint64_t ms_to_frame(const pkg_t *pk, int32_t ms)
 {
-    uint64_t f = ((uint64_t)ms * (uint64_t)pk->info.sample_rate) / 1000u;
+    uint64_t f = ((uint64_t)ms * (uint64_t)pk->info.sample_rate + 999u) / 1000u;
     return f > pk->total_pcm ? pk->total_pcm : f;
 }
 
@@ -1130,6 +1131,47 @@ static void t_stall_table(const pkg_t *pk)
     }
 }
 
+extern const hb_bg_api_t *payload_entry(hb_shared_t *);
+
+static void t_background(const pkg_t *pk)
+{
+    sim_reset();
+    hb_shared_t resident = {.magic = HB_SHARED_MAGIC, .version = HB_SHARED_VERSION};
+    CHECK(!payload_entry(NULL), "reject unknown daemon host");
+    const hb_bg_api_t *service = payload_entry(&resident);
+    CHECK(service && service->magic == HB_BG_MAGIC, "daemon entry");
+    hb_audio_mp3_t stream = pk->info;
+    char root[128];
+    snprintf(root, sizeof root, "%s", pk->root);
+    hb_bg_message_t msg = {.op=HB_BG_OPEN, .stream=&stream, .root=root, .track=123};
+    CHECK(!service->send(0, &msg), "reject empty caller");
+    CHECK(service->send(10, &msg) && msg.owner == 10 && msg.track == 123, "open");
+    memset(root, 0, sizeof root);
+    memset(&stream, 0, sizeof stream);
+    CHECK(!resident.prepare_unload && !resident.on_exit, "no app lifecycle dependency");
+    msg = (hb_bg_message_t){.op=HB_BG_PLAY};
+    CHECK(service->send(10, &msg), "start after input destruction");
+    for (int i = 0; i < 150; ++i) {
+        sim_advance(20000);
+        hba_engine_tick(); /* deterministic worker, no surface callback */
+    }
+    msg = (hb_bg_message_t){.op=HB_BG_STATUS};
+    CHECK(service->send(20, &msg) && msg.owner == 10 && msg.track == 123 &&
+          msg.state.playing && msg.state.pos_ms >= 3000, "cross-app position");
+    msg.op = HB_BG_PAUSE;
+    CHECK(service->send(20, &msg) && msg.state.paused, "cross-app pause");
+    msg.op = HB_BG_SEEK;
+    msg.ms = 7488;
+    CHECK(service->send(20, &msg) && msg.state.pos_ms == 7488, "cross-app seek");
+    msg.op = HB_BG_PLAY;
+    CHECK(service->send(20, &msg) && msg.state.playing, "cross-app resume");
+    msg.op = HB_BG_CLOSE;
+    CHECK(service->send(20, &msg) && !msg.owner && !msg.state.audio_ok, "cross-app close");
+    sim_reset();
+    CHECK(!g_heap_used, "daemon stream released");
+    hb_shared = &g_shared;
+}
+
 static void t_pcm(void)
 {
     cfg_default();
@@ -1179,6 +1221,7 @@ int main(int argc, char **argv)
 
     const char *only = argc > 3 ? argv[3] : NULL;
 #define WANT(n) (!only || !strcmp(only, n))
+    if (WANT("background")) t_background(&big);
     if (WANT("pcm")) t_pcm();
     if (WANT("play")) t_play_through(&big, &small);
     if (!HBA_SEG_PREFETCH) {
