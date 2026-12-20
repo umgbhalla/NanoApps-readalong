@@ -4,6 +4,9 @@
 #include "hb_sdk.h"
 #include "hb_keys.h"
 #include "hb_feedback.h"
+#include "hb_key_edges.h"
+
+static hb_edges_t edges;
 
 static hb_feedback_t feedback;
 
@@ -30,6 +33,10 @@ void hb_raw_init(int w, int h)
 
 void hb_raw_frame(const hb_spoint_t *touch)
 {
+    hb_edge_t raw[3];
+    unsigned count = hb_key_edges(&edges, raw);
+    for (unsigned i = 0; i < count; ++i)
+        hb_trace_log("HBEDGE", raw[i].code, raw[i].seq);
     unsigned events = hb_feedback_poll(&feedback);
     if (events & HB_VOLUME_CHANGED) hb_trace_log("HBVOL", feedback.level, feedback.maximum);
     if (events & HB_PLAY_DOWN) hb_trace_log("HBDOWN", feedback.down_us, 0);

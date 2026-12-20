@@ -60,3 +60,22 @@ Top-right opts in and top-left opts out. hb_feedback_custom_hud returns
 zero if unavailable. The resident checks both Thumb signatures and
 clears the opt-in on teardown. Restore the normal build with a clean
 rebuild. No physical test has been made.
+
+## Edge Press drop-in
+
+Copy sdk/hb_key_edges.h alongside the existing SDK or include it directly.
+No additional C file, resident update or claim is required. Read once per
+UI frame. HB_RAW_PLUS_DOWN/UP, HB_RAW_PLAY_DOWN/UP and HB_RAW_MINUS_DOWN/UP
+are separate from recognized click codes. Use unsigned timestamp subtraction.
+
+```c
+static hb_edges_t cursor;
+hb_edge_t edges[3];
+unsigned count = hb_key_edges(&cursor, edges);
+for (unsigned i = 0; i < count; ++i)
+    edge_press(edges[i].code, edges[i].seq, edges[i].time_us);
+```
+
+The app supplies edge_press. A held key on first poll generates a down.
+The code samples GPIO for volume and the OS cache for Play/Pause. It
+does not intercept events or report wired remote edges.
