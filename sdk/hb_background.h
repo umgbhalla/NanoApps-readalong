@@ -4,7 +4,8 @@
 #include "hb_service.h"
 
 #define HB_BG_MAGIC 0x31474248u
-enum { HB_BG_STATUS, HB_BG_OPEN, HB_BG_PLAY, HB_BG_PAUSE, HB_BG_SEEK, HB_BG_CLOSE };
+enum { HB_BG_STATUS, HB_BG_OPEN, HB_BG_PLAY, HB_BG_PAUSE, HB_BG_SEEK, HB_BG_CLOSE,
+       HB_BG_JACK /* owner only, ms = 1 enable / 0 disable until next OPEN */ };
 
 /* Synchronous UI mailbox. OPEN copies the description before returning.
  * STATUS returns 0 for a cached snapshot. No app callback is retained. */

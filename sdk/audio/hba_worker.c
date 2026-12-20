@@ -4,6 +4,7 @@
 #include "hb_shared.h"
 #include "hba_worker.h"
 #include "hba_output.h"
+#include "../hb_jack.h"
 #include <stddef.h>
 #include <string.h>
 
@@ -162,6 +163,19 @@ static void drain(void)
     }
 }
 
+static hb_jack_t jack;
+static int watch_jack;
+
+static void tick(void)
+{
+    if (watch_jack && hb_jack_lost(&jack, hb_jack_present())) {
+        hb_audio_state_t a;
+        hba_engine_get_state(&a);
+        if (a.playing && hba_engine_pause()) hba_worker_log("UNPLUG", a.pos_ms, 0);
+    }
+    hba_engine_tick();
+}
+
 static void *pump(void *arg)
 {
     (void)arg;
@@ -171,7 +185,7 @@ static void *pump(void *arg)
         if (enter()) {
             uint32_t t = hb_time_uptime_us();
             in_pump = 1;
-            hba_engine_tick();
+            tick();
             hb_audio_state_t a;
             hba_engine_get_state(&a);
             sample_heap(a.playing);
@@ -214,8 +228,17 @@ static int finish(int result)
     return result;
 }
 
+int hb_audio_pause_on_unplug(int enable)
+{
+    if ((enable != 0 && enable != 1) || !control()) return 0;
+    jack = (hb_jack_t){0};
+    watch_jack = enable && hb_jack_present() >= 0;
+    return finish(!enable || watch_jack);
+}
+
 static int opened(int ok)
 {
+    watch_jack = 0;
     memset(&heap, 0, sizeof heap);
     heap.next_sample = 10000u;
 #if !defined(HBA_REFILL_HOST)
@@ -266,6 +289,7 @@ void hb_audio_stop(void)
 void hb_audio_close(void)
 {
     if (!control()) return;
+    watch_jack = 0;
     hba_engine_close();
     heap.active = 0;
     finish(1);
@@ -311,7 +335,7 @@ void hb_audio_frame(void)
     if (!stopping()) {
         drain();
         if (!thread) {
-            hba_engine_tick();
+            tick();
             hba_engine_get_state(&last);
             sample_heap(last.playing);
         }

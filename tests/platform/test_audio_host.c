@@ -1133,6 +1133,9 @@ static void t_stall_table(const pkg_t *pk)
 
 extern const hb_bg_api_t *payload_entry(hb_shared_t *);
 
+static int jack_sample;
+int test_jack_present(void) { return jack_sample; }
+
 static void t_background(const pkg_t *pk)
 {
     sim_reset();
@@ -1165,6 +1168,26 @@ static void t_background(const pkg_t *pk)
     CHECK(service->send(20, &msg) && msg.state.pos_ms == 7488, "cross-app seek");
     msg.op = HB_BG_PLAY;
     CHECK(service->send(20, &msg) && msg.state.playing, "cross-app resume");
+    msg.op = HB_BG_JACK;
+    msg.ms = 1;
+    jack_sample = -1;
+    CHECK(!service->send(10, &msg), "unknown jack");
+    jack_sample = 1;
+    CHECK(!service->send(20, &msg) && service->send(10, &msg), "jack opt-in owner only");
+    msg.op = HB_BG_STATUS;
+    int samples[] = {1,1,1,0,0,1,0,-1,0,0,0,1,1,1,0,0,0};
+    for (unsigned i = 0; i < sizeof samples / sizeof *samples; i++) {
+        jack_sample = samples[i];
+        sim_advance(20000);
+        CHECK(service->send(10, &msg) && msg.state.playing == (i < 16), "jack edge %u", i);
+    }
+    int held = msg.state.pos_ms;
+    jack_sample = 1;
+    for (int i = 0; i < 5; i++) {
+        sim_advance(50000);
+        CHECK(service->send(10, &msg) && msg.state.paused && msg.state.pos_ms == held,
+              "replug never resumes");
+    }
     msg.op = HB_BG_CLOSE;
     CHECK(service->send(20, &msg) && !msg.owner && !msg.state.audio_ok, "cross-app close");
     sim_reset();

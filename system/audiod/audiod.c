@@ -17,6 +17,10 @@ static int send(uint32_t caller, void *message)
         owner = ok ? caller : 0;
         track = ok ? m->track : 0;
         break;
+    case HB_BG_JACK:
+        if (caller != owner) return 0;
+        ok = hb_audio_pause_on_unplug(m->ms);
+        break;
     case HB_BG_PLAY:  ok = hb_audio_play(); break;
     case HB_BG_PAUSE: ok = hb_audio_pause(); break;
     case HB_BG_SEEK:  ok = hb_audio_seek(m->ms); break;

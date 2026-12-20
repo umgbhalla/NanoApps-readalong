@@ -77,6 +77,7 @@ void hb_audio_close(void);
 /* Call once per UI frame to drain diagnostics and pump if spawn failed.
  * get_state returns 0 with the last snapshot when the worker owns the gate. */
 void hb_audio_frame(void);
+int hb_audio_pause_on_unplug(int enable); /* opt-in per open, zero if unavailable */
 int hb_audio_get_state(hb_audio_state_t *out);
 
 #ifdef __cplusplus
