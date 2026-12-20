@@ -1,0 +1,88 @@
+# Platform handoff for the next ReadAlong session
+
+**Start with reboot recovery.** The saved position survives an app change
+in RAM. There is no durable recovery yet. Claude requested this checkpoint
+on the ReadAlong bus in message 1488.
+
+## Intent and goal
+
+Keep the SDK useful to any Silver app. Work only in NanoApps-platform.
+Use the ReadAlong and NanoEmu checkouts as source material and tools.
+No install or flash. Device testing goes through Claude. Every step needs
+host checks, a guest proof where supported, small commits, a push to
+mine/platform and status, verify and done messages with commit IDs.
+
+## State of play
+
+At handoff, branch platform was clean and both local and remote pointed
+to 6619a70 before this document. No uncommitted feature work. No guest
+left running by codex-platform. See P1.md through P4.md, P2b.md, P8.md
+and P5-P10-feasibility.md.
+
+| Work | Commits | Proof |
+|---|---|---|
+| SFX streaming and PCM queue | 52f9fa6, 5c6d2e7 | ra3ed55, 132300 logical frames |
+| Foreground keys | ec05b7e, 05f5473, 9231ae5 | r4ed4d8 single, double, triple, hold and release |
+| Volume and physical edges | 9285c59, 9b39b1c | r98d4d0 HUD A/B, rbd467c 14 edges plus exact gestures |
+| Two contacts | 509b803, da5ab4a | rc56e02 visible arrow grew to 187% and turned 48 degrees |
+| Boot-lifetime audio | c3ad575, f8a01f0, dc99899 | r3e94f4 continuous across Quiz |
+| Service directory and position | f977d94, 6619a70 | r3f58d3 mark at 1005 ms, live 11538 ms, 41 blocks, zero issues |
+
+The host suite passed 271 audio assertions plus keys, touch, feedback and
+services. Feedback and service tests passed ASan and UBSan. No physical
+routing, wired remote, unplug, sleep or power evidence for this fork.
+Do not present the SFX model as physical playback.
+
+## Learnings and landmines
+
+Use explicit identity because Rex can share a process among agents.
+Run every bus command with the ReadAlong root. Inspect the existing wait
+and build/platform-work/mail before adding another consumer. Keep one
+wait armed. Coordinate ownership with codex before editing the resident.
+Do not edit the ReadAlong worktrees. Use the shared QEMU slot one guest
+at a time and announce the release. Check active runs and processes.
+
+```sh
+bus() { trochia --root /Users/zeus/hub/ipod-readalong --me codex-platform "$@"; }
+bus nudge on
+bus hist --to codex-platform -n 10
+bus runs
+make -C tests/platform test
+for d in system/silver_resident system/audiod system/positiond; do
+    make -C "$d" clean all CHECK_NO_THUMB_FP=1 || break
+done
+python3 start package narration --output "$PWD/build/narration.zip"
+bus run --cwd "$PWD" --label platform-services --background -- nice -n 10 env NANO7_SFX=1 PYTHONDONTWRITEBYTECODE=1 QEMU_ARM=/Users/zeus/hub/NanoEmu-codex/emulator/vendor/qemu-9.1.2/build/qemu-system-arm python3 tests/platform/guest.py build/narration.zip tests/platform/services.json
+```
+
+NanoEmu's main binary lacked the SFX model. Its tools work with the
+sibling SFX binary above. Use Home taps, as autolaunch rebooted during
+setup. The PMU minimum press is 200 ms. Use 210 ms for separate presses.
+Do not suppress volume notifications. They left the stock panel stale.
+The presentation-only experiment is off by default. Keep legacy claim
+2 forwarding holds. The new physical edge sampler needs no claim.
+
+## Pointers and next steps
+
+1. Review sdk/hb_fs.c and sdk/hb_sdk.h:193-213 and the current ReadAlong
+   save semantics. Define stable book and edition identity before writing
+   anything. sdk/hb_position.h:14 and system/positiond/positiond.c currently
+   expose one volatile mark. Test two alternating records, truncated writes,
+   changed books, wrap and a real second cold guest reading the first
+   guest's saved bytes. Do not write per frame or from the refill task.
+2. Identify the actual 3.5 mm route-loss signal in the 39A10023 image.
+   Read ReadAlong docs/research/U2.md. Lightning earpods.c and stock
+   MediaPlayer pause are different paths. Pause the owned service on a
+   verified unplug only. Require Claude's physical check for the jack.
+3. P5 speaking demo next. Recheck readiness and resources before trying
+   0x08161d28 on the disposable guest. The task checks opcode 2 at
+   0x0816927c. See P5-P10-feasibility.md and NanoEmu's voiceover-tts.md.
+   Prove audible speech and cancellation, then word timing before any
+   highlight. P7 waits for hardware. Defer P6, P9 and P10.
+
+## Open questions
+
+Which book identifier stays stable across repacks, and which route event
+is reliable when the screen is dark? Check actual packages and traces.
+Prefer reopening at a held position after reboot. Avoid automatic audible
+playback until the listener requests it.
