@@ -41,11 +41,45 @@ files = work / 'Files'
 if scenario == 'services':
     (files / 'Library/positiond.hbapp').write_bytes(wrap_slot(
         (ROOT / 'system/positiond/build/positiond.hbapp').read_bytes()))
-if args.audiod or scenario == 'services':
+if scenario == 'resume':
+    (files / 'Library/resumed.hbapp').write_bytes(wrap_slot(
+        (ROOT / 'system/resumed/build/resumed.hbapp').read_bytes()))
+if args.audiod or scenario in ('resume', 'services'):
     (files / 'Library/audiod.hbapp').write_bytes(wrap_slot(
         (ROOT / 'system/audiod/build/audiod.hbapp').read_bytes()))
 ra.launch(opts, work, steps)
-if scenario in ("narration", "services"):
+if scenario == "resume":
+    from disk_patch import Fat32
+    import re
+    import shutil
+    marks = [line.split()[1:] for line in (work / 'trace.txt').read_text().splitlines()
+             if line.startswith("SAVED ")]
+    assert len(marks) == 2 and int(marks[-1][1], 16) == 2
+    # Stage only guest-written checkpoint bytes on the new boot. No RAM,
+    # trace, or Python-generated position crosses the boundary.
+    cold = Path(tempfile.mkdtemp(prefix='guest-', dir=build))
+    ra.stage_bootstrap(opts.kit, cold)
+    shutil.copyfile(boot, cold / 'boot.cjs')
+    shutil.copytree(files, cold / 'Files')
+    with next(work.glob("nano7-run-*/retail-disk.raw")).open("rb") as disk:
+        fat = Fat32(disk, 0xc040 + 63)
+        for name, cluster, size, _ in fat.entries(fat.lookup("/Data")[0]):
+            if re.fullmatch(r"[0-9a-f]{8}\.hb[01]", name, re.I):
+                assert size == 148
+                (cold / 'Files/Data' / name).write_bytes(fat.read(fat.coff(cluster), size))
+    assert len(list((cold / 'Files/Data').glob("*.[hH][bB]?"))) == 2
+    cold_steps = steps[:steps.index(["wait", 3100])] + [
+        ["wait", 2200], ["assert-trace", "^RESTORE "], ["shot", "held.png"],
+        ["tap", 120, 172, 180], ["wait", 2400], ["assert-trace", "^BGPOS +0x[0-9a-f]+ +0x00000001"]]
+    ra.launch(opts, cold, cold_steps)
+    lines = (cold / 'trace.txt').read_text().splitlines()
+    restored, = [line.split()[1:] for line in lines if line.startswith("RESTORE ")]
+    assert marks[-1] == restored and not any(x.startswith("BGSTART ") for x in lines)
+    positions = [(int(a, 16), int(b, 16)) for tag, a, b in map(str.split, lines) if tag == "BGPOS"]
+    assert positions[0] == (int(restored[0], 16), 0)
+    assert positions[-1][1] and positions[-1][0] > positions[0][0] + 1000
+    print("cold boot", cold, restored, positions)
+elif scenario in ("narration", "services"):
     from sfx_check import grade
     result = grade(work / "out.wav", min_ms=11000, allow_end=True)
     print(result)

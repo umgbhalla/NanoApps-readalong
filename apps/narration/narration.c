@@ -2,6 +2,7 @@
  * Tap to pause/resume. The bottom red button closes the background stream. */
 #include "hb_background.h"
 #include "hb_position.h"
+#include "hb_resume.h"
 #include "hb_raw_surface.h"
 #include "hb_sdk.h"
 
@@ -11,6 +12,10 @@ static const hb_audio_mp3_t lantern = {
     .frame_samples = 576, .frames_per_segment = 1280, .preroll_frames = 4,
     .total_frames = 1864, .segment_count = 2, .dir = "audio/seg",
     .pattern = "s%04d.mp3", .duration_ms = 48692
+};
+static hb_resume_t resume = {
+    .book = "the-lantern-keeper",
+    .edition = "9afca93c5425a920dc8715fc0b3a77fde8e20016f7bf60809dbec94c881044ca"
 };
 static hb_bg_message_t m;
 static int down, last_second;
@@ -34,6 +39,15 @@ void hb_raw_init(int w, int h)
     m.root = "/Data/ReadAlong/books/the-lantern-keeper";
     m.stream = &lantern;
     if (!hb_background(&m)) return;
+    resume.op = HB_RESUME_LOAD;
+    resume.duration_ms = m.state.duration_ms;
+    if (hb_resume(&resume)) {
+        m.op = HB_BG_SEEK;
+        m.ms = resume.ms;
+        if (hb_background(&m) && m.state.paused && !m.state.playing)
+            hb_trace_log("RESTORE", m.state.pos_ms, resume.seq);
+        return;
+    }
     m.op = HB_BG_PLAY;
     hb_trace_log("BGSTART", hb_background(&m), 0);
 }
@@ -45,6 +59,14 @@ void hb_raw_frame(const hb_spoint_t *p)
         m.op = p->y > 320 ? HB_BG_CLOSE : m.state.playing ? HB_BG_PAUSE : HB_BG_PLAY;
     down = p->down;
     int fresh = hb_background(&m);
+    if (fresh && m.owner == hb_shared->foreground &&
+        (m.op == HB_BG_PAUSE || (m.state.playing && last_second != m.state.pos_ms / 1000 &&
+         (m.state.pos_ms / 1000) % 5 == 1))) {
+        resume.op = HB_RESUME_SAVE;
+        resume.duration_ms = m.state.duration_ms;
+        resume.ms = m.state.pos_ms;
+        if (hb_resume(&resume)) hb_trace_log("SAVED", resume.ms, resume.seq);
+    }
     if (fresh && last_second != m.state.pos_ms / 1000) {
         last_second = m.state.pos_ms / 1000;
         if (m.state.playing && last_second == 1) {
