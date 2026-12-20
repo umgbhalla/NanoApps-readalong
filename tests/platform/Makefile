@@ -1,0 +1,16 @@
+A := ../../sdk/audio
+CFLAGS := -std=c11 -O2 -Wall -Wextra -Istubs -I$(A)
+.PHONY: test audio
+test: audio
+audio: build/audio build/big/stream.json build/small/stream.json
+	./build/audio $(abspath build/big) $(abspath build/small)
+build:
+	mkdir -p $@
+build/loop.wav: | build
+	ffmpeg -v error -y -f lavfi -i "sine=frequency=437:sample_rate=22050:duration=150" $@
+build/%/stream.json: build/loop.wav ../../tools/hb_audio_pack.py
+	python3 ../../tools/hb_audio_pack.py --audio $< --out-dir build/$*/audio --frames-per-segment $(if $(filter big,$*),1280,96) --metadata-out $@
+build/audio: test_audio_host.c host_hooks.h $(wildcard stubs/*.h $(A)/*.[ch]) ../../sdk/hb_audio.h | build
+	$(CC) $(CFLAGS) -include host_hooks.h -c $(A)/hba_engine.c -o build/engine.o
+	$(CC) $(CFLAGS) -include host_hooks.h -c $(A)/hba_output.c -o build/output.o
+	$(CC) $(CFLAGS) -DHBA_REFILL_HOST $< $(A)/hba_worker.c $(A)/minimp3_impl.c build/engine.o build/output.o -o $@

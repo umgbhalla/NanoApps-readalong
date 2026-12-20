@@ -1,0 +1,2 @@
+[["wait",2600],["tap",139,110,180],["wait",700],["tap",180,50,180],["wait",5200],["shot","audio.png"],["wait",4700],["key","home"],["wait",1000],
+ ["assert-trace","^RATHREAD 0x00000001"],["assert-trace","^RAEND +0x00001770 0x000204cc"]]
