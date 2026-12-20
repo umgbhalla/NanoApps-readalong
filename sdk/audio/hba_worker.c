@@ -218,6 +218,11 @@ static int opened(int ok)
 {
     memset(&heap, 0, sizeof heap);
     heap.next_sample = 10000u;
+#if !defined(HBA_REFILL_HOST)
+    /* Home stops draws before prepare_unload runs on the next launch.
+     * Close now, but keep the normal unload barrier for late voices. */
+    if (ok && hb_shared->platform == HB_PLATFORM) hb_shared->on_exit = hb_audio_close;
+#endif
     if (ok && !thread) {
         int started = spawn(pump);
         hb_trace_log("RATHREAD", started, thread);

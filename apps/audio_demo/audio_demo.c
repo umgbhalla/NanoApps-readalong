@@ -2,12 +2,16 @@
 #include "hb_audio.h"
 #include "hb_raw_surface.h"
 #include "hb_sdk.h"
+#include "hb_keys.h"
+
+static hb_keys_t keys;
 
 static int16_t tone[2][11025];
 static int down, width, height;
 
 void hb_raw_init(int w, int h)
 {
+    hb_trace_log("HBCLAIM", hb_keys_claim(&keys), 0);
     width = w;
     height = h;
     hb_audio_pcm_t melody[12];
@@ -26,6 +30,16 @@ void hb_raw_frame(const hb_spoint_t *touch)
     hb_audio_state_t a;
     hb_audio_frame();
     hb_audio_get_state(&a);
+    hb_key_event_t e;
+    if (hb_keys_poll(&keys, &e)) {
+        hb_trace_log("HBKEY", e.code, e.seq);
+        if (e.code == HB_KEY_SINGLE) {
+            if (a.playing) hb_audio_pause();
+            else hb_audio_play();
+        } else if (e.code == HB_KEY_DOUBLE) hb_audio_seek(a.pos_ms + 1000);
+        else if (e.code == HB_KEY_TRIPLE) hb_audio_seek(a.pos_ms - 1000);
+        else if (e.code == HB_KEY_HOLD) hb_audio_stop();
+    }
     if (touch->down && !down && a.audio_ok) {
         if (touch->y > height - 80) hb_audio_seek(touch->x * a.duration_ms / width);
         else if (a.playing) hb_audio_pause();

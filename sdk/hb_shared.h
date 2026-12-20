@@ -60,6 +60,11 @@ typedef struct {
     volatile uint32_t claim;    /* 1 while ReadAlong owns the physical key */
 } hb_ra_media_t;
 
+#define HB_PLATFORM 0x5031u
+#define HB_KEYS_V2 0x52414b32u
+#define HB_KEYS_COUNT 16u
+typedef struct { uint32_t seq, code, time_us; } hb_key_event_t;
+
 typedef struct hb_shared {
     uint32_t magic;                       /* HB_SHARED_MAGIC                     */
     uint32_t version;                     /* HB_SHARED_VERSION                   */
@@ -71,7 +76,7 @@ typedef struct hb_shared {
      * Home; demo status bar (9:41, full battery). */
     volatile uint8_t screenshot_mode;
     volatile uint8_t statusbar_demo;
-    uint8_t  pad[2];
+    uint16_t platform;  /* former zero padding, HB_PLATFORM for appended services */
     /* The resident's trace ring logger (hb_trace_log forwards here). */
     void (*trace)(const char *tag, uint32_t v1, uint32_t v2);
     /* Stop asynchronous work; return zero while the OS still owns app memory.
@@ -96,6 +101,11 @@ typedef struct hb_shared {
     void *aap_state;
     /* Appended (version unchanged): ReadAlong media-key mailbox. */
     hb_ra_media_t ra_media;
+    /* Preserve ReadAlong v2 offsets. Check platform before using the tail. */
+    uint32_t key_version, key_capacity;
+    hb_key_event_t events[HB_KEYS_COUNT];
+    uint32_t key_armed, foreground, key_owner;
+    void (*on_exit)(void);
 } hb_shared_t;
 
 /* Set by the image's entry (resident: its own block; app: the entry argument). */

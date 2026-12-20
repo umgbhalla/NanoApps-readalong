@@ -41,6 +41,7 @@
 #include "hb_app_bundle.h"
 #include "hb_app_catalog.h"
 #include "hb_shared.h"
+#include "hb_keys_dispatch.h"
 #include "hb_nettest.h"
 #include "hb_sysfx.h"
 #include "hb_net.h"
@@ -974,9 +975,10 @@ static void hb_surface_teardown(void)
     HB_APP_AUX_BLOCK = 0;
     s_surface_arena = 0;
     s_cur_app_id = 0;
-    /* Release any ReadAlong media-key claim when the app tears down. */
-    s_shared.ra_media.claim = 0;
-    s_shared.ra_media.action = 0;
+    void (*on_exit)(void) = s_shared.on_exit;
+    s_shared.on_exit = 0;
+    if (on_exit) on_exit();
+    hb_keys_reset(&s_shared);
     /* Sockets belong to the app that opened them; the tethering link itself
      * stays up for the next app. */
     if (s_net_api)
@@ -1467,6 +1469,7 @@ static void hb_app_launch(void *self, const hb_app_launch_t *L)
         s_gl_frame_fn = 0;
         s_surface_arena = s_app_arena[slot];
         s_cur_app_id = L->app_id;
+        s_shared.foreground = s_cur_app_id;
         hb_trace_log("GLAPPBIN", s_app_code_len[slot], (uint32_t)L->app_id);
         if (s_app_entry[slot]) {
             s_gl_frame_fn = (gl_frame_fn_t)(uintptr_t)
@@ -1502,6 +1505,7 @@ static void hb_app_launch(void *self, const hb_app_launch_t *L)
         s_surface_code_len = s_app_code_len[slot];
         s_surface_code = s_surface_reloc_entry ? 1u : 0u;
         s_cur_app_id = L->app_id;
+        s_shared.foreground = s_cur_app_id;
         hb_trace_log("APPBIN  ", s_surface_code_len, (uint32_t)L->app_id);
         hb_trace_log("APPRELO ", (uint32_t)(uintptr_t)s_surface_reloc_entry,
                      (uint32_t)L->app_id);
@@ -1975,26 +1979,11 @@ static int action_hook(void *self, const char *name, void *msg)
     return ((dispatch_t)HB_SILVER_HOME_DISPATCH_ORIG)(self, name, msg);
 }
 
-/* Global controller action dispatcher hook (TSilverGlobalCntlr). Only consumes
- * HandlePlayPause while the foreground app has set ra_media.claim; everything
- * else (and all play/pause presses outside ReadAlong) forwards to stock. */
+/* Only route claimed media gestures. Leave stock actions untouched. */
 static int ra_global_action_hook(void *self, const char *name, void *msg)
 {
-    if (name) {
-        const char *p = name, *want = "HandlePlayPause";
-        while (*want && *want == *p) { want++; p++; }
-        if (!*want && !*p) {
-            if (s_shared.ra_media.magic == HB_RA_MEDIA_MAGIC &&
-                s_shared.ra_media.claim) {
-                if ((uintptr_t)msg != HB_ACTION_SUPPORTED_SENTINEL) {
-                    s_shared.ra_media.action = 1;
-                    s_shared.ra_media.seq++;
-                    hb_trace_log("RAPHK   ", s_cur_app_id, s_shared.ra_media.seq);
-                }
-                return 1;   /* consumed: no stock player start, no Now Playing push */
-            }
-        }
-    }
+    if (hb_key_dispatch(&s_shared, s_cur_app_id, name,
+                        (uintptr_t)msg == HB_ACTION_SUPPORTED_SENTINEL)) return 1;
     return ((dispatch_t)HB_SILVER_GLOBAL_DISPATCH_ORIG)(self, name, msg);
 }
 
@@ -3049,7 +3038,7 @@ void payload_entry(void *image_base, uint32_t image_span, uint32_t resident_vers
     s_shared.bt.get   = bt_serial_api;
     s_shared.bt.magic = HB_BT_SLOT_MAGIC;
     hb_shared = &s_shared;
-    s_shared.ra_media.magic = HB_RA_MEDIA_MAGIC;
+    hb_keys_reset(&s_shared);
     hb_aap_init();
 
     /* Find the previous boot's ring (DRAM survives a panic reboot) before our
@@ -3104,6 +3093,8 @@ void payload_entry(void *image_base, uint32_t image_span, uint32_t resident_vers
     }
     hb_trace_log("ARMED   ", p1, p2);
     hb_trace_log("ARMEDCML", p3, 0);
+    s_shared.platform = HB_PLATFORM;
+    s_shared.key_armed = p4 == HB_SILVER_GLOBAL_DISPATCH_ORIG;
     hb_trace_log("ARMEDGLB", p4, 0);
     hb_install_status_icons();
     hb_install_settings_row();
