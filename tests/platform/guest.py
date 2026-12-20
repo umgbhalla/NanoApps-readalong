@@ -44,11 +44,19 @@ if scenario == 'services':
 if scenario == 'resume':
     (files / 'Library/resumed.hbapp').write_bytes(wrap_slot(
         (ROOT / 'system/resumed/build/resumed.hbapp').read_bytes()))
-if args.audiod or scenario in ('resume', 'services'):
+if args.audiod or scenario in ('resume', 'services', 'unplug'):
     (files / 'Library/audiod.hbapp').write_bytes(wrap_slot(
         (ROOT / 'system/audiod/build/audiod.hbapp').read_bytes()))
 ra.launch(opts, work, steps)
-if scenario == "resume":
+if scenario == "unplug":
+    lines = (work / 'trace.txt').read_text().splitlines()
+    events = [(int(a, 16), int(b, 16)) for tag, a, b in map(str.split, lines) if tag == "ANTENNA"]
+    assert events == [(0x60001, 1), (0x60003, 1), (0x60003, 0), (0x60002, 1), (0x60003, 0)]
+    held, replug = [line.split()[1:] for line in lines if line.startswith(("JACKHOLD", "REPLUG "))]
+    assert held == replug and 1600 <= int(held[0], 16) <= 2000 and int(held[1], 16) == 1
+    assert sum(line.startswith("UNPLUG ") for line in lines) == 1
+    print("tuner events", events, "held", held)
+elif scenario == "resume":
     from disk_patch import Fat32
     import re
     import shutil

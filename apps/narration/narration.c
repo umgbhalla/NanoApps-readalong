@@ -6,6 +6,10 @@
 #include "hb_raw_surface.h"
 #include "hb_sdk.h"
 
+#ifdef HB_JACK_GUEST
+#include "../../tests/platform/jack_guest.h"
+#endif
+
 static const hb_audio_mp3_t lantern = {
     .present = 1, .format = "mp3-cbr-segments", .codec = "mp3",
     .sample_rate = 22050, .channels = 1, .bitrate_kbps = 48,
@@ -39,6 +43,9 @@ void hb_raw_init(int w, int h)
     m.root = "/Data/ReadAlong/books/the-lantern-keeper";
     m.stream = &lantern;
     if (!hb_background(&m)) return;
+    m.op = HB_BG_JACK;
+    m.ms = 1;
+    hb_trace_log("JACKARM", hb_background(&m), 0);
     resume.op = HB_RESUME_LOAD;
     resume.duration_ms = m.state.duration_ms;
     if (hb_resume(&resume)) {
@@ -59,6 +66,9 @@ void hb_raw_frame(const hb_spoint_t *p)
         m.op = p->y > 320 ? HB_BG_CLOSE : m.state.playing ? HB_BG_PAUSE : HB_BG_PLAY;
     down = p->down;
     int fresh = hb_background(&m);
+#ifdef HB_JACK_GUEST
+    if (fresh) jack_test(&m.state);
+#endif
     if (fresh && m.owner == hb_shared->foreground &&
         (m.op == HB_BG_PAUSE || (m.state.playing && last_second != m.state.pos_ms / 1000 &&
          (m.state.pos_ms / 1000) % 5 == 1))) {
