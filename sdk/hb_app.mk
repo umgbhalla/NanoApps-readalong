@@ -30,6 +30,7 @@ SDK_SRCS := \
     $(SDK_DIR)/hb_text.c \
     $(SDK_DIR)/hb_font.c \
     $(SDK_DIR)/hb_touch.c \
+    $(SDK_DIR)/hb_touch2.c \
     $(SDK_DIR)/hb_touch_mb.c \
     $(SDK_DIR)/hb_button.c \
     $(SDK_DIR)/hb_fs.c \

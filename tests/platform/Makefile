@@ -20,3 +20,9 @@ test: keys
 keys: | build
 	$(CC) -std=c11 -Wall -Wextra -Werror -I../../sdk -I../../system/silver_resident test_keys.c -o build/keys
 	./build/keys
+
+.PHONY: touch
+test: touch
+touch: | build
+	$(CC) -std=c11 -Wall -Wextra -Werror -I../../sdk test_touch.c ../../sdk/hb_touch2.c -o build/touch
+	./build/touch

@@ -418,11 +418,13 @@ static int hb_posttouch_hook(void *self)
     }
     /* Every queue's newest sample, for apps that track more than one finger
      * (hb_shared_t.touch_snap). The mailbox above is unchanged. */
+    __atomic_store_n(&s_shared.touch_snap.magic, 0, __ATOMIC_RELAXED);
+    __atomic_thread_fence(__ATOMIC_RELEASE);
     for (uint32_t q = 0; q < 8u; q++)
         hb_tl_newest((volatile hb_tl_word *)(TOUCH_LIST_HEAD + q * 0x18u),
                      s_shared.touch_snap.finger[q]);
-    s_shared.touch_snap.seq++;
-    s_shared.touch_snap.magic = HB_TOUCH_SNAP_MAGIC;
+    __atomic_add_fetch(&s_shared.touch_snap.seq, 1, __ATOMIC_RELEASE);
+    __atomic_store_n(&s_shared.touch_snap.magic, HB_TOUCH_SNAP_MAGIC, __ATOMIC_RELEASE);
     hb_dock_ui_poll();
     hb_earpods_ui_poll();
     return ((posttouch_t)TRAMP(s_posttouch_tramp))(self);
