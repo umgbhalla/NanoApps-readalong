@@ -3,6 +3,9 @@
 #include "hb_raw_surface.h"
 #include "hb_sdk.h"
 #include "hb_keys.h"
+#include "hb_feedback.h"
+
+static hb_feedback_t feedback;
 
 static hb_keys_t keys;
 
@@ -27,6 +30,10 @@ void hb_raw_init(int w, int h)
 
 void hb_raw_frame(const hb_spoint_t *touch)
 {
+    unsigned events = hb_feedback_poll(&feedback);
+    if (events & HB_VOLUME_CHANGED) hb_trace_log("HBVOL", feedback.level, feedback.maximum);
+    if (events & HB_PLAY_DOWN) hb_trace_log("HBDOWN", feedback.down_us, 0);
+    if (events & HB_PLAY_UP) hb_trace_log("HBUP", feedback.up_us, 0);
     hb_audio_state_t a;
     hb_audio_frame();
     hb_audio_get_state(&a);
@@ -41,12 +48,19 @@ void hb_raw_frame(const hb_spoint_t *touch)
         else if (e.code == HB_KEY_HOLD) hb_audio_stop();
     }
     if (touch->down && !down && a.audio_ok) {
-        if (touch->y > height - 80) hb_audio_seek(touch->x * a.duration_ms / width);
+        if (touch->y < 70) hb_trace_log("HBOPT", hb_feedback_custom_hud(touch->x > width/2), 0);
+        else if (touch->y > height - 80) hb_audio_seek(touch->x * a.duration_ms / width);
         else if (a.playing) hb_audio_pause();
         else hb_audio_play();
     }
     down = touch->down;
     hb_raw_fill(0x10242a);
+    if (feedback.valid && hb_time_uptime_us() - feedback.changed_us < 1400000u) {
+        int filled = 132 * feedback.level / feedback.maximum;
+        hb_raw_fill_rect(6, 62, 5, 132, 0x426068);
+        hb_raw_fill_rect(6, 194-filled, 5, filled, 0x72ffdd);
+    }
+    if (feedback.down) hb_raw_disc(width/2, height/2, 52, 0xffffff);
     hb_raw_disc(width/2, height/2, 46, a.audio_ok ? 0x26bda2 : 0xcd4455);
     if (a.playing) {
         hb_raw_fill_rect(width/2 - 15, height/2 - 18, 10, 36, 0xffffff);

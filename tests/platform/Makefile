@@ -26,3 +26,9 @@ test: touch
 touch: | build
 	$(CC) -std=c11 -Wall -Wextra -Werror -I../../sdk test_touch.c ../../sdk/hb_touch2.c -o build/touch
 	./build/touch
+
+.PHONY: feedback
+test: feedback
+feedback: | build
+	$(CC) -std=c11 -Wall -Wextra -Werror -DHB_FEEDBACK_TEST -I../../sdk test_feedback.c ../../sdk/hb_feedback.c -o build/feedback
+	./build/feedback

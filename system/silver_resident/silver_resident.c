@@ -276,6 +276,37 @@ static void hb_report_launch_memory(uint32_t app_id, uint32_t result)
 /* The state apps share with us (touch mailbox, aux block, Screenshot toggles,
  * trace logger). hb_shared points here from the first line of payload_entry. */
 static hb_shared_t s_shared;
+#ifdef HB_VOLUME_EXPERIMENT
+static uint8_t hud_tramp[32] __attribute__((aligned(8)));
+
+/* Firmware's overlay eligibility query. Only the volume presenter's call
+ * can be vetoed. Stock handlers still adjust gain and schedule repeats. */
+__attribute__((noinline))
+static int hud_allowed(void *navigator)
+{
+    uintptr_t caller = (uintptr_t)__builtin_return_address(0);
+    if ((caller & ~1u) == 0x083ec8f8u && s_shared.foreground &&
+        s_shared.hud_owner == s_shared.foreground) {
+        hb_trace_log("HBHUD", s_shared.foreground, caller);
+        return 0;
+    }
+    return ((int (*)(void *))((uintptr_t)hud_tramp | 1u))(navigator);
+}
+
+static void install_volume_experiment(void)
+{
+    static const uint16_t stock[] = {0xb57f, 0xf100, 0x0170, 0x460c, 0x4668};
+    const volatile uint16_t *fn = (const volatile uint16_t *)0x0822c38cu;
+    const volatile uint16_t *call = (const volatile uint16_t *)0x083ec8f4u;
+    if (call[0] != 0xf63f || call[1] != 0xfd4a || call[2] != 0x2800 ||
+        call[3] != 0xd02c) return;
+    for (unsigned i = 0; i < sizeof stock / sizeof stock[0]; ++i)
+        if (fn[i] != stock[i]) return;
+    hb_silver_patch_function_stock(0x0822c38cu, (void *)hud_allowed,
+                                   hud_tramp, stock, sizeof stock);
+    s_shared.services |= HB_SERVICE_HUD_TEST;
+}
+#endif
 
 /* The apps come from the on-disk pack — ids, labels, and icons live in each
  * launch record, not here. Setup runs in the (proven-stable) ACTION hook; the
@@ -1010,6 +1041,7 @@ static void hb_surface_teardown(void)
     s_cur_app_id = 0;
     void (*on_exit)(void) = s_shared.on_exit;
     s_shared.on_exit = 0;
+    s_shared.hud_owner = 0;
     if (on_exit) on_exit();
     hb_keys_reset(&s_shared);
     /* Sockets belong to the app that opened them; the tethering link itself
@@ -3128,6 +3160,9 @@ void payload_entry(void *image_base, uint32_t image_span, uint32_t resident_vers
     hb_trace_log("ARMEDCML", p3, 0);
     s_shared.background = hb_background_send;
     s_shared.services = HB_SERVICE_AUDIO;
+#ifdef HB_VOLUME_EXPERIMENT
+    install_volume_experiment();
+#endif
     s_shared.platform = HB_PLATFORM;
     s_shared.key_armed = p4 == HB_SILVER_GLOBAL_DISPATCH_ORIG;
     hb_trace_log("ARMEDGLB", p4, 0);
