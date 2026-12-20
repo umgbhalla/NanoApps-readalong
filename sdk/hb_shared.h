@@ -61,6 +61,8 @@ typedef struct {
 } hb_ra_media_t;
 
 #define HB_PLATFORM 0x5031u
+#define HB_SERVICE_AUDIO 1u
+struct hb_bg_message;
 #define HB_KEYS_V2 0x52414b32u
 #define HB_KEYS_COUNT 16u
 typedef struct { uint32_t seq, code, time_us; } hb_key_event_t;
@@ -104,8 +106,11 @@ typedef struct hb_shared {
     /* Preserve ReadAlong v2 offsets. Check platform before using the tail. */
     uint32_t key_version, key_capacity;
     hb_key_event_t events[HB_KEYS_COUNT];
-    uint32_t key_armed, foreground, key_owner;
+    uint8_t key_armed, services;
+    uint16_t reserved;
+    uint32_t foreground, key_owner;
     void (*on_exit)(void);
+    int (*background)(struct hb_bg_message *);
 } hb_shared_t;
 
 /* Set by the image's entry (resident: its own block; app: the entry argument). */

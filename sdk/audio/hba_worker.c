@@ -226,6 +226,12 @@ static int opened(int ok)
     if (ok && !thread) {
         int started = spawn(pump);
         hb_trace_log("RATHREAD", started, thread);
+#ifdef HBA_DAEMON
+        if (!started) {
+            hba_engine_close();
+            ok = 0;
+        }
+#endif
     }
     return finish(ok);
 }

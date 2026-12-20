@@ -192,7 +192,8 @@ static uint64_t ms_to_frame(int32_t ms)
     uint64_t total = total_pcm_frames();
     if (ms <= 0) return 0;
     if (ms >= s.duration_ms) return total;
-    uint64_t f = ((uint64_t)(uint32_t)ms * (uint64_t)(uint32_t)s.info.sample_rate) / 1000ull;
+    /* First sample at or after the requested millisecond. */
+    uint64_t f = ((uint64_t)(uint32_t)ms * (uint32_t)s.info.sample_rate + 999u) / 1000ull;
     if (f >= total) return total;
     return f;
 }
