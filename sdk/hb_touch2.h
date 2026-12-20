@@ -24,16 +24,17 @@ int hb_touch2_update(hb_gesture_t *g, const hb_touch2_t *touch);
 
 #ifdef HB_LV_SURFACE_APP
 #include "lvgl/lvgl.h"
-/* Call on the LVGL frame callback. Set the target pivot once at creation. */
-static inline int hb_touch2_transform(hb_gesture_t *g, lv_obj_t *obj)
+/* Transform local points into an LVGL line or polygon around (cx, cy).
+ * Avoid offscreen transform layers on RGB565 builds. Use screen-sized inputs. */
+static inline lv_point_precise_t hb_touch2_transform(const hb_gesture_t *g,
+                                                     int x, int y, int cx, int cy)
 {
-    hb_touch2_t t;
-    int event = hb_touch2_update(g, hb_touch2_read(&t) ? &t : NULL);
-    if (event == HB_GESTURE_MOVE) {
-        lv_obj_set_style_transform_scale(obj, g->scale, 0);
-        lv_obj_set_style_transform_rotation(obj, g->rotation, 0);
-    }
-    return event;
+    int angle = g->rotation / 10;
+    int sn = lv_trigo_sin(angle), cs = lv_trigo_sin(angle + 90);
+    int scale = g->scale ? g->scale : 256;
+    int dx = ((x*cs - y*sn) >> 7) * scale;
+    int dy = ((x*sn + y*cs) >> 7) * scale;
+    return (lv_point_precise_t){cx + (dx >> 16), cy + (dy >> 16)};
 }
 #endif
 #endif
