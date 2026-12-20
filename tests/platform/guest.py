@@ -38,6 +38,8 @@ boot.write_text(boot.read_text().replace("../../emulator/tools/", str(ra.TOOLS) 
 files = work / 'Files'
 (files / 'Library/resident.hbapp').write_bytes(wrap_slot(
     (ROOT / 'system/silver_resident/build/silver_resident.hbapp').read_bytes()))
+if scenario == 'speech':
+    (files / 'Data/speech-guest.flag').write_bytes(b'NanoEmu')
 if scenario == 'services':
     (files / 'Library/positiond.hbapp').write_bytes(wrap_slot(
         (ROOT / 'system/positiond/build/positiond.hbapp').read_bytes()))
@@ -48,7 +50,10 @@ if args.audiod or scenario in ('resume', 'services', 'unplug'):
     (files / 'Library/audiod.hbapp').write_bytes(wrap_slot(
         (ROOT / 'system/audiod/build/audiod.hbapp').read_bytes()))
 ra.launch(opts, work, steps)
-if scenario == "unplug":
+if scenario == "speech":
+    from speech_check import check
+    check(work)
+elif scenario == "unplug":
     lines = (work / 'trace.txt').read_text().splitlines()
     events = [(int(a, 16), int(b, 16)) for tag, a, b in map(str.split, lines) if tag == "ANTENNA"]
     assert events == [(0x60001, 1), (0x60003, 1), (0x60003, 0), (0x60002, 1), (0x60003, 0)]
