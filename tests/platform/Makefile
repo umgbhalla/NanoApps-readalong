@@ -44,3 +44,9 @@ test: resume
 resume: | build
 	$(CC) -std=c11 -Wall -Wextra -Werror -I../../sdk test_resume.c -o build/resume
 	./build/resume
+
+.PHONY: speech
+test: speech
+speech: | build
+	$(CC) -std=c11 -Wall -Wextra -Werror test_speech.c -o build/speech
+	./build/speech
