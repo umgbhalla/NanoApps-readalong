@@ -120,8 +120,11 @@ NanoApps gives you a small C SDK ([`sdk/hb_sdk.h`](sdk/hb_sdk.h)) covering [disp
 
 This fork adds [streaming audio](docs/platform/P1.md), [foreground media keys](docs/platform/P2.md),
 [volume and button feedback](docs/platform/P2b.md), [two-finger gestures](docs/platform/P3.md)
-and a [background player](docs/platform/P4.md) built on [resident services](docs/platform/P8.md). Run `make -C tests/platform test`
-for the host suite. See `apps/audio_demo`, `apps/touch2_demo` and `apps/narration` for examples.
+and a [background player](docs/platform/P4.md) built on [resident services](docs/platform/P8.md).
+See [cold resume](docs/platform/resume.md), [wired unplug](docs/platform/unplug.md),
+[guest speech timing](docs/platform/P5.md) and the [ReadAlong pilot](docs/platform/ReadAlong.md).
+Run `make -j2 -C tests/platform test` for the host suite. See `apps/audio_demo`,
+`apps/touch2_demo` and `apps/narration` for examples.
 
 ### How `./start` works
 

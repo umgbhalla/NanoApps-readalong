@@ -1,8 +1,13 @@
 # Platform handoff for the next ReadAlong session
 
-**Start with reboot recovery.** The saved position survives an app change
-in RAM. There is no durable recovery yet. Claude requested this checkpoint
-on the ReadAlong bus in message 1488.
+**Update after the restart at 7a9859e.** The [ReadAlong pilot](ReadAlong.md)
+at beae274 passed live reattachment and a second cold guest. See
+[resume](resume.md), [wired unplug](unplug.md) and [P5 speech timing](P5.md).
+The antenna dispatcher was exercised in the guest. Physical jack delivery
+still needs Claude. P5 verifies individual word requests only. The earlier
+handoff below records the starting point, not the current backlog.
+
+## Original checkpoint
 
 ## Intent and goal
 
