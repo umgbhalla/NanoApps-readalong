@@ -14,12 +14,28 @@ sys.path[:0] = [str(EMU / 'emulator/tools'), str(ROOT / 'tools')]
 import readalong as ra
 from wrap_resident_slot import wrap_slot
 
+
+def copy_marks(previous, dest):
+    from disk_patch import Fat32
+    import re
+    with next(previous.glob("nano7-run-*/retail-disk.raw")).open("rb") as disk:
+        fat = Fat32(disk, 0xc040 + 63)
+        for name, cluster, size, _ in fat.entries(fat.lookup("/Data")[0]):
+            if re.fullmatch(r"[0-9a-f]{8}\.hb[01]", name, re.I):
+                assert size == 148
+                (dest / name).write_bytes(fat.read(fat.coff(cluster), size))
+    assert len(list(dest.glob("*.[hH][bB]?"))) == 2
+
+
 parser = argparse.ArgumentParser()
 parser.add_argument('app', type=Path, help='ZIP from start package')
 parser.add_argument('scenario', type=Path)
 parser.add_argument('--audiod', action='store_true')
+parser.add_argument('--cold-from', type=Path, help='previous readalong guest directory')
 args = parser.parse_args()
 scenario = args.scenario.stem
+if args.cold_from and scenario != 'readalong':
+    parser.error('--cold-from requires readalong.json')
 steps = json.loads(args.scenario.read_text())
 ra.validate(steps)
 build = ROOT / 'build'
@@ -40,17 +56,52 @@ files = work / 'Files'
     (ROOT / 'system/silver_resident/build/silver_resident.hbapp').read_bytes()))
 if scenario == 'speech':
     (files / 'Data/speech-guest.flag').write_bytes(b'NanoEmu')
-if scenario == 'services':
+if scenario in ('services', 'readalong'):
     (files / 'Library/positiond.hbapp').write_bytes(wrap_slot(
         (ROOT / 'system/positiond/build/positiond.hbapp').read_bytes()))
-if scenario == 'resume':
+if scenario in ('resume', 'readalong'):
     (files / 'Library/resumed.hbapp').write_bytes(wrap_slot(
         (ROOT / 'system/resumed/build/resumed.hbapp').read_bytes()))
-if args.audiod or scenario in ('resume', 'services', 'unplug'):
+if args.audiod or scenario in ('resume', 'services', 'unplug', 'readalong'):
     (files / 'Library/audiod.hbapp').write_bytes(wrap_slot(
         (ROOT / 'system/audiod/build/audiod.hbapp').read_bytes()))
+if args.cold_from:
+    copy_marks(args.cold_from, files / 'Data')
+    steps = steps[:steps.index(["wait", 6800])] + [
+        ["wait", 3500], ["assert-trace", "^P8LOAD "], ["shot", "held.png"],
+        ["key", "play-pause", 210], ["wait", 3000], ["assert-trace", "^RATICK "]]
+    ra.validate(steps)
 ra.launch(opts, work, steps)
-if scenario == "speech":
+if args.cold_from:
+    old = (args.cold_from / 'trace.txt').read_text().splitlines()
+    mark = [row.split()[1:] for row in old if row.startswith("P8SAVE ")][-1]
+    rows = (work / 'trace.txt').read_text().splitlines()
+    load, = [row.split()[1:] for row in rows if row.startswith("P8LOAD ")]
+    positions = [(int(a, 16), int(b, 16)) for tag, a, b in map(str.split, rows) if tag == 'RAPOS']
+    assert load == mark and positions[:2] == [(int(mark[0], 16), 0)] * 2
+    assert positions[-1][1] == 1 and positions[-1][0] > positions[0][0] + 1000
+    print("ReadAlong cold mark", mark, "positions", positions)
+elif scenario == "readalong":
+    trace = (work / 'trace.txt').read_text()
+    def pairs(name):
+        return [(int(a, 16), int(b, 16)) for tag, a, b in map(str.split, trace.splitlines())
+                if tag == name]
+    live, = pairs("P8ATTACH")
+    assert live[0] > 11000 and live[1] == 1
+    assert pairs("RAEDGE") == [(3, 1), (4, 2)]
+    timestamps = pairs("RAEDGET")
+    assert [seq for seq, _ in timestamps] == [1, 2] and timestamps[1][1] > timestamps[0][1]
+    assert [code for code, _ in pairs("RAKEYEV")] == [1]
+    assert pairs("RAPAUS")[-1][0] == pairs("P8SAVE")[-1][0]
+    assert pairs("P8SAVE")[-1][0] > live[0] and pairs("P8SAVE")[-1][1] >= 2
+    assert "LAUNCH   0x19e6e9f3" in trace and "UNLOAD " in trace
+    with (work / "out.wav.csv").open() as f:
+        events = list(csv.DictReader(f))
+    assert int(events[-1]["frame"]) > 12*44100
+    assert all(e["event"] in ("take", "complete") for e in events
+               if int(e["frame"]) < 11*44100)
+    print("reattached", live, "saved", pairs("P8SAVE"), "edges", pairs("RAEDGE"))
+elif scenario == "speech":
     from speech_check import check
     check(work)
 elif scenario == "unplug":
@@ -62,8 +113,6 @@ elif scenario == "unplug":
     assert sum(line.startswith("UNPLUG ") for line in lines) == 1
     print("tuner events", events, "held", held)
 elif scenario == "resume":
-    from disk_patch import Fat32
-    import re
     import shutil
     marks = [line.split()[1:] for line in (work / 'trace.txt').read_text().splitlines()
              if line.startswith("SAVED ")]
@@ -74,13 +123,7 @@ elif scenario == "resume":
     ra.stage_bootstrap(opts.kit, cold)
     shutil.copyfile(boot, cold / 'boot.cjs')
     shutil.copytree(files, cold / 'Files')
-    with next(work.glob("nano7-run-*/retail-disk.raw")).open("rb") as disk:
-        fat = Fat32(disk, 0xc040 + 63)
-        for name, cluster, size, _ in fat.entries(fat.lookup("/Data")[0]):
-            if re.fullmatch(r"[0-9a-f]{8}\.hb[01]", name, re.I):
-                assert size == 148
-                (cold / 'Files/Data' / name).write_bytes(fat.read(fat.coff(cluster), size))
-    assert len(list((cold / 'Files/Data').glob("*.[hH][bB]?"))) == 2
+    copy_marks(work, cold / 'Files/Data')
     cold_steps = steps[:steps.index(["wait", 3100])] + [
         ["wait", 2200], ["assert-trace", "^RESTORE "], ["shot", "held.png"],
         ["tap", 120, 172, 180], ["wait", 2400], ["assert-trace", "^BGPOS +0x[0-9a-f]+ +0x00000001"]]
