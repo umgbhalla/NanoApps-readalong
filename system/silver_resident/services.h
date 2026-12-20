@@ -2,6 +2,7 @@
 #define HB_RESIDENT_SERVICES_H
 #include "hb_background.h"
 #include "hb_position.h"
+#include "hb_resume.h"
 
 /* Add one entry for each trusted native service. Never load a path supplied
  * by a surface. A rejected image might have started work, so quarantine it
@@ -14,6 +15,7 @@ typedef struct {
 } service_slot_t;
 
 static service_slot_t directory[] = {
+    {HB_RESUME_V1, sizeof(hb_resume_t), HB_RESUME_LOAD, "/Library/resumed.hbapp", 0, 0},
     {HB_BG_MAGIC, sizeof(hb_bg_message_t), HB_BG_OPEN, "/Library/audiod.hbapp", 0, 0},
     {HB_POSITION_V1, sizeof(hb_position_t), HB_POSITION_SAVE, "/Library/positiond.hbapp", 0, 0},
 };
@@ -27,7 +29,9 @@ static int service_dispatch(uint32_t id, void *message, uint32_t bytes)
         if (id != slot->id) continue;
         if (bytes != slot->bytes || slot->blocked) return 0;
         if (!slot->api) {
-            if (*(const uint32_t *)message != slot->open_op) return 0;
+            uint32_t op = *(const uint32_t *)message;
+            if (op != slot->open_op && !(id == HB_RESUME_V1 && op == HB_RESUME_SAVE))
+                return 0;
             void *arena = 0;
             uint8_t *base = 0;
             uint32_t len, span, image, version;

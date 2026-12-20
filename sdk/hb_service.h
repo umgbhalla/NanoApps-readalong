@@ -4,7 +4,7 @@
 
 /* Boot-lifetime native services. The magic identifies a service AND its ABI.
  * UI-thread calls are synchronous. A service copies any data it needs later.
- * The first word of a message is its operation. A cold read never loads code. */
+ * The first word of a message is its operation. Only registered operations can load code. */
 typedef struct {
     uint32_t magic, size;
     int (*send)(uint32_t caller, void *message);

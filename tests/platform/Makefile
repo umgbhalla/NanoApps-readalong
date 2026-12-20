@@ -38,3 +38,9 @@ test: services
 services: | build
 	$(CC) -std=c11 -Wall -Wextra -Werror -I../../sdk -I../../system/silver_resident test_services.c ../../system/positiond/positiond.c -o build/services
 	./build/services
+
+.PHONY: resume
+test: resume
+resume: | build
+	$(CC) -std=c11 -Wall -Wextra -Werror -I../../sdk test_resume.c -o build/resume
+	./build/resume
