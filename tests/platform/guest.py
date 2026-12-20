@@ -1,5 +1,7 @@
 """NanoEmu only. Invoke through trochia run after reserving the QEMU slot."""
 import argparse
+import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -15,7 +17,6 @@ parser = argparse.ArgumentParser()
 parser.add_argument('app', type=Path, help='ZIP from start package')
 parser.add_argument('scenario', type=Path)
 args = parser.parse_args()
-import json
 steps = json.loads(args.scenario.read_text())
 ra.validate(steps)
 build = ROOT / 'build'
@@ -27,13 +28,12 @@ with zipfile.ZipFile(args.app) as archive:
 app, = (work / 'bundle').glob('*.nanoapp')
 opts = argparse.Namespace(kit=ra.KIT, repo=ra.APP, package=None, app=app,
     read_us=250, shift=2, timeout=240,
-    qemu=EMU / 'emulator/vendor/qemu-9.1.2/build/qemu-system-arm')
+    qemu=Path(os.environ.get('QEMU_ARM', EMU / 'emulator/vendor/qemu-9.1.2/build/qemu-system-arm')))
 ra.stage(opts, work)
 boot = work / "boot.cjs"
 boot.write_text(boot.read_text().replace("../../emulator/tools/", str(ra.TOOLS) + "/"))
 files = work / 'Files'
 (files / 'Library/resident.hbapp').write_bytes(wrap_slot(
     (ROOT / 'system/silver_resident/build/silver_resident.hbapp').read_bytes()))
-(files / 'Apps/.autolaunch').write_text('hb.' + args.scenario.stem + '\n')
 ra.launch(opts, work, steps)
 print('PASS', work)

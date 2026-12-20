@@ -2,8 +2,9 @@
 #include <stdint.h>
 #include <stdio.h>
 static uint32_t hb_time_uptime_us(void) { return 45; }
+static int traces;
 static void hb_trace_log(const char *tag, uint32_t a, uint32_t b)
-{ (void)tag; (void)a; (void)b; }
+{ ++traces; (void)tag; (void)a; (void)b; }
 #include "hb_keys_dispatch.h"
 
 static hb_shared_t state;
@@ -51,7 +52,16 @@ int main(void)
     assert(hb_keys_owned(&other));
     hb_keys_reset(&state);
     state.foreground = 0x1009d54eu;
-    state.ra_media.claim = 2;
+    for (unsigned claim = 1; claim <= 2; ++claim) {
+        state.ra_media.claim = claim;
+        for (unsigned i = 3; i < 7; ++i) {
+            char name[64];
+            snprintf(name, sizeof name, "HandlePlayPause%s", suffix[i]);
+            int before = traces;
+            assert(!hb_key_dispatch(&state, state.foreground, name, 1) && traces == before);
+            assert(!hb_key_dispatch(&state, state.foreground, name, 0) && traces == before+1);
+        }
+    }
     assert(hb_key_dispatch(&state, state.foreground, "HandlePlayPauseTripleClick", 0));
     assert(state.events[state.ra_media.seq % 16].code == 3);
     state.ra_media.claim = 1;

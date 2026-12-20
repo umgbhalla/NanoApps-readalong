@@ -51,10 +51,11 @@ static inline int hb_key_dispatch(hb_shared_t *s, uint32_t app_id,
     } else if (app_id != 0x1009d54eu || (claim != 1 && claim != 2)) return 0;
     uint32_t code = hb_key_classify(name);
     if (!code) return 0;
-    if (query) return 1;
-    if (claim < 3 && code > HB_KEY_TRIPLE) return 1;
+    int legacy_passthrough = claim < 3 && code > HB_KEY_TRIPLE;
+    if (query) return !legacy_passthrough;
     uint32_t when = hb_time_uptime_us();
     hb_trace_log("RAKEYEV", code, when);
+    if (legacy_passthrough) return 0;
 
     uint32_t next = s->ra_media.seq + 1u;
     if (claim == 1) {
