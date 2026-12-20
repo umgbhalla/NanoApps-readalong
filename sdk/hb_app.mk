@@ -153,6 +153,23 @@ LINK_VA ?= 0x09280000
 # heap) for coexist binaries that run alongside the OS.
 BSS_VA ?= 0x09200000
 
+# Opt-in streaming audio for Silver surfaces. Keep Thumb free of FP ops.
+ifeq ($(HB_AUDIO),1)
+  AUDIO_DIR := $(SDK_DIR)/audio
+  SRCS += $(AUDIO_DIR)/hba_engine.c $(AUDIO_DIR)/hba_output.c \
+          $(AUDIO_DIR)/hba_worker.c $(AUDIO_DIR)/minimp3_impl.c
+  EXTRA_CFLAGS += -DHBA_REFILL_WORKER
+  ifneq ($(LV_SURFACE),1)
+    SRCS += $(SDK_DIR)/hb_blob_mem.c
+  endif
+  HB_AUDIO_VFP ?= 1
+  ifeq ($(HB_AUDIO_VFP),1)
+    SRCS += build/hba_vfp.o
+    EXTRA_CFLAGS += -DHBA_ARM_VFP
+    CHECK_NO_THUMB_FP := 1
+  endif
+endif
+
 HB_CODE_MODE ?= thumb
 HB_FLOAT_ABI ?= soft
 HB_FPU ?= neon
@@ -267,6 +284,14 @@ endif
 .PHONY: all clean inspect
 
 all: $(APP_OUT)
+
+ifeq ($(HB_AUDIO),1)
+$(BUILD)/$(APP_NAME).reloc.elf: $(wildcard $(AUDIO_DIR)/*.h)
+$(BUILD)/hba_vfp.o: $(AUDIO_DIR)/minimp3_impl.c $(AUDIO_DIR)/minimp3.h | $(BUILD)
+	$(CC) $(CFLAGS) -marm -mfloat-abi=softfp -mfpu=vfpv3-d16 -ffp-contract=off \
+	    -Dmp3dec_init=mp3dec_init_vfp -Dmp3dec_decode_frame=mp3dec_decode_frame_vfp \
+	    -c $< -o $@
+endif
 
 $(BUILD):
 	@mkdir -p $(BUILD)
