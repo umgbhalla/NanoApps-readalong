@@ -1,6 +1,7 @@
 /* Demo for the ReadAlong Lantern fixture staged by tests/platform/guest.py.
  * Tap to pause/resume. The bottom red button closes the background stream. */
 #include "hb_background.h"
+#include "hb_position.h"
 #include "hb_raw_surface.h"
 #include "hb_sdk.h"
 
@@ -22,6 +23,9 @@ void hb_raw_init(int w, int h)
     m.op = HB_BG_STATUS;
     hb_background(&m);
     if (m.owner) {
+        hb_position_t saved = {.op = HB_POSITION_READ};
+        if (hb_position(&saved) && saved.publisher == m.owner && saved.track == m.track)
+            hb_trace_log("POSREAD", saved.ms, saved.seq);
         hb_trace_log("BGRETURN", m.state.pos_ms, m.owner);
         return;
     }
@@ -43,6 +47,10 @@ void hb_raw_frame(const hb_spoint_t *p)
     int fresh = hb_background(&m);
     if (fresh && last_second != m.state.pos_ms / 1000) {
         last_second = m.state.pos_ms / 1000;
+        if (m.state.playing && last_second == 1) {
+            hb_position_t mark = {.op = HB_POSITION_SAVE, .track = m.track, .ms = m.state.pos_ms};
+            if (hb_position(&mark)) hb_trace_log("POSSAVE", mark.ms, mark.seq);
+        }
         hb_trace_log("BGPOS", m.state.pos_ms, m.state.playing);
     }
     hb_raw_fill(0x132737);

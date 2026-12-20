@@ -32,3 +32,9 @@ test: feedback
 feedback: | build
 	$(CC) -std=c11 -Wall -Wextra -Werror -DHB_FEEDBACK_TEST -I../../sdk test_feedback.c ../../sdk/hb_feedback.c -o build/feedback
 	./build/feedback
+
+.PHONY: services
+test: services
+services: | build
+	$(CC) -std=c11 -Wall -Wextra -Werror -I../../sdk -I../../system/silver_resident test_services.c ../../system/positiond/positiond.c -o build/services
+	./build/services

@@ -38,17 +38,24 @@ boot.write_text(boot.read_text().replace("../../emulator/tools/", str(ra.TOOLS) 
 files = work / 'Files'
 (files / 'Library/resident.hbapp').write_bytes(wrap_slot(
     (ROOT / 'system/silver_resident/build/silver_resident.hbapp').read_bytes()))
-if args.audiod:
+if scenario == 'services':
+    (files / 'Library/positiond.hbapp').write_bytes(wrap_slot(
+        (ROOT / 'system/positiond/build/positiond.hbapp').read_bytes()))
+if args.audiod or scenario == 'services':
     (files / 'Library/audiod.hbapp').write_bytes(wrap_slot(
         (ROOT / 'system/audiod/build/audiod.hbapp').read_bytes()))
 ra.launch(opts, work, steps)
-if scenario == "narration":
+if scenario in ("narration", "services"):
     from sfx_check import grade
     result = grade(work / "out.wav", min_ms=11000, allow_end=True)
     print(result)
     if result["issues"]:
         raise RuntimeError("discontinuous background stream")
     trace = (work / 'trace.txt').read_text()
+    if scenario == "services":
+        mark, = [line.split() for line in trace.splitlines() if line.startswith("POSREAD ")]
+        if not 1000 <= int(mark[1], 16) < 2000 or int(mark[2], 16) != 1:
+            raise RuntimeError("wrong saved position or generation")
     if "LAUNCH   0x19e6e9f3" not in trace or "UNLOAD " not in trace:
         raise RuntimeError("expected Quiz launch and arena unload")
 elif scenario == "audio_demo":
@@ -67,6 +74,10 @@ elif scenario == "keys":
                if tag == "HBKEY"]
     if entries != [(1, 1), (2, 2), (3, 3), (5, 4), (4, 5)]:
         raise RuntimeError(f"unexpected gestures: {entries}")
+    raw = [(int(a, 16), int(b, 16)) for tag, a, b in map(str.split, lines)
+           if tag == "HBEDGE"]
+    if raw != [(3 + i % 2, i+1) for i in range(14)]:
+        raise RuntimeError(f"unexpected raw edges: {raw}")
     for tag in ("HBDOWN", "HBUP"):
         if sum(line.startswith(tag + " ") for line in lines) != 7:
             raise RuntimeError(f"expected seven {tag} edges")
