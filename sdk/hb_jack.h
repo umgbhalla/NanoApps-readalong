@@ -36,12 +36,12 @@ static inline int hb_jack_present(void)
 #endif
 }
 
-/* Require stable observations on both sides. An unknown sample invalidates
- * the baseline. A reconnect only arms the next loss. */
+/* Require three consecutive valid samples on either side. A missing
+ * observation breaks a run, but cannot erase a confirmed connection. */
 typedef struct { int armed, count; } hb_jack_t;
 static inline int hb_jack_lost(hb_jack_t *s, int present)
 {
-    if (present < 0) { *s = (hb_jack_t){0}; return 0; }
+    if (present != 0 && present != 1) { s->count = 0; return 0; }
     if (present == s->armed) { s->count = 0; return 0; }
     if (++s->count < 3) return 0;
     s->count = 0;

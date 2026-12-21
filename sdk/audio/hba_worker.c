@@ -28,14 +28,19 @@ static void publish_power(int playing)
 #endif
 
 #define STACK_BYTES 65536u
-#define LOG_CAP 32u
+#define LOG_CAP 128u
+/* Bound the backlog while reserving one latest entry per critical tag. */
+static const char *const retained[] = {
+    "RAUND", "RAHWERR", "RADEC", "RAERR", "RAEND", "RASTOP", "RAPAUS", "UNPLUG"
+};
+#define RETAINED_COUNT (sizeof retained / sizeof retained[0])
 
 /* Only the scheduler and the task lifetime handshake cross the gate. */
 static uint32_t gate, quitting;
 static uint32_t thread;
 static hb_audio_state_t last; /* UI task only */
 static int in_pump;
-static struct { const char *tag; uint32_t a, b; } logbuf[LOG_CAP];
+static struct { const char *tag; uint32_t a, b; } logbuf[LOG_CAP + RETAINED_COUNT];
 static unsigned nlog, lost;
 
 #if defined(HBA_REFILL_HOST)
@@ -128,7 +133,18 @@ uint32_t hba_worker_ms(void)
 void hba_worker_log(const char *tag, uint32_t a, uint32_t b)
 {
     if (!in_pump) { hb_trace_log(tag, a, b); return; }
-    if (nlog == LOG_CAP) { lost++; return; }
+    if (nlog >= LOG_CAP) {
+        unsigned k = 0;
+        while (k < RETAINED_COUNT && strcmp(tag, retained[k])) ++k;
+        if (k == RETAINED_COUNT) { ++lost; return; }
+        for (unsigned i = LOG_CAP; i < nlog; ++i) {
+            if (strcmp(logbuf[i].tag, tag)) continue;
+            --nlog;
+            memmove(logbuf+i, logbuf+i+1, (nlog-i) * sizeof *logbuf);
+            ++lost;
+            break;
+        }
+    }
     logbuf[nlog].tag = tag;
     logbuf[nlog].a = a;
     logbuf[nlog++].b = b;
@@ -190,10 +206,25 @@ static void tick(void)
     if (watch_jack && hb_jack_lost(&jack, hb_jack_present())) {
         hb_audio_state_t a;
         hba_engine_get_state(&a);
-        if (a.playing && hba_engine_pause()) hba_worker_log("UNPLUG", a.pos_ms, 0);
+        if (a.playing && hba_engine_pause()) {
+            hba_engine_get_state(&a);
+            heap.active = 0;
+            hba_worker_log("UNPLUG", a.pos_ms, 0);
+        }
     }
     hba_engine_tick();
 }
+
+#ifdef HBA_REFILL_HOST
+/* Model a long dark interval with no UI drain on the simulated clock. */
+void hba_test_dark_tick(unsigned reports)
+{
+    in_pump = 1;
+    for (unsigned i = 0; i < reports; ++i) hba_worker_log("RAWORK", i, 0);
+    tick();
+    in_pump = 0;
+}
+#endif
 
 static void *pump(void *arg)
 {
@@ -292,8 +323,11 @@ int hba_worker_media(unsigned code, const hb_bg_cue_t *cues, unsigned count)
 int hb_audio_pause_on_unplug(int enable)
 {
     if ((enable != 0 && enable != 1) || !control()) return 0;
+    if (enable == watch_jack) return finish(1);
     jack = (hb_jack_t){0};
-    watch_jack = enable && hb_jack_present() >= 0;
+    int present = enable ? hb_jack_present() : -1;
+    watch_jack = enable && present >= 0;
+    if (watch_jack) hb_jack_lost(&jack, present);
     return finish(!enable || watch_jack);
 }
 

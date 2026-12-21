@@ -41,6 +41,8 @@
 #include "hb_shared.h"
 #include "hba_engine.h"
 #include "hba_media.h"
+#include "../../sdk/hb_jack.h"
+extern void hba_test_dark_tick(unsigned reports);
 #include "hba_output.h"
 #include "minimp3.h"
 
@@ -1196,12 +1198,24 @@ static void t_background(const pkg_t *pk)
     jack_sample = 1;
     CHECK(!service->send(20, &msg) && service->send(10, &msg), "jack opt-in owner only");
     msg.op = HB_BG_STATUS;
-    int samples[] = {1,1,1,0,0,1,0,-1,0,0,0,1,1,1,0,0,0};
+    int samples[] = {1,1,1,0,0,1,0,-1,0,0,-1,0,0,0};
     for (unsigned i = 0; i < sizeof samples / sizeof *samples; i++) {
         jack_sample = samples[i];
         sim_advance(20000);
-        CHECK(service->send(10, &msg) && msg.state.playing == (i < 16), "jack edge %u", i);
+        if (i == 7) {
+            hb_bg_message_t repeated = {.op=HB_BG_JACK, .ms=1};
+            CHECK(service->send(10, &repeated), "repeat opt-in keeps confirmed jack");
+        }
+        if (i < 11) {
+            CHECK(service->send(10, &msg) && msg.state.playing, "no false unplug %u", i);
+        } else {
+            hba_test_dark_tick(i == 11 ? 200 : 0);
+        }
     }
+    CHECK(!trace_count("UNPLUG", -1), "worker defers trace until UI returns");
+    CHECK(service->send(10, &msg) && msg.state.paused, "unplug across unknown after Home");
+    CHECK(trace_count("UNPLUG", -1) == 1 && trace_count("RALOST", -1) == 1,
+          "saturated trace still delivers unplug");
     int held = msg.state.pos_ms;
     jack_sample = 1;
     for (int i = 0; i < 5; i++) {
@@ -1209,6 +1223,16 @@ static void t_background(const pkg_t *pk)
         CHECK(service->send(10, &msg) && msg.state.paused && msg.state.pos_ms == held,
               "replug never resumes");
     }
+    CHECK(trace_count("UNPLUG", -1) == 1, "single edge and no replug replay");
+    hb_jack_t probe = {0};
+    int edges = 0;
+    const int signal[] = {1,1,-1,0,0,0,1,1,1,0,0,-1,0,0,0,0,1,1,1,0,0,0};
+    for (unsigned i = 0; i < sizeof signal / sizeof signal[0]; ++i) {
+        int edge = hb_jack_lost(&probe, signal[i]);
+        CHECK(edge == (i == 14 || i == 21), "confirmed loss only at sample %u", i);
+        edges += edge;
+    }
+    CHECK(edges == 2, "two complete unplug cycles");
     key.owner = 10;
     CHECK(!service->send(0, &key), "foreground owner has priority");
     key.owner = 11;
