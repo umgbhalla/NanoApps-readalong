@@ -50,3 +50,11 @@ test: speech
 speech: | build
 	$(CC) -std=c11 -Wall -Wextra -Werror test_speech.c -o build/speech
 	./build/speech
+
+.PHONY: chapter
+chapter: | build
+	test -f "$(RA_SOURCE)/core/readalong.c"
+	$(CC) -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -I../../sdk \
+		-I../../apps/speech_demo -I"$(RA_SOURCE)/core" test_chapter_voice.c \
+		"$(RA_SOURCE)/core/readalong.c" -o build/chapter
+	./build/chapter ../../../ipod-readalong/fixture/dist/the-lantern-keeper/chapters/ch01.txt
