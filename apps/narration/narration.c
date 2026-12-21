@@ -10,6 +10,10 @@
 #include "../../tests/platform/jack_guest.h"
 #endif
 
+#ifdef HB_NOW_PLAYING_GUEST
+#include "../../tests/platform/now_playing.h"
+#endif
+
 static const hb_audio_mp3_t lantern = {
     .present = 1, .format = "mp3-cbr-segments", .codec = "mp3",
     .sample_rate = 22050, .channels = 1, .bitrate_kbps = 48,
@@ -37,6 +41,9 @@ void hb_raw_init(int w, int h)
 #endif
     m.op = HB_BG_STATUS;
     hb_background(&m);
+#ifdef HB_NOW_PLAYING_GUEST
+    observe_music(m.owner ? 3 : 0, &m.state);
+#endif
     if (m.owner) {
         hb_position_t saved = {.op = HB_POSITION_READ};
         if (hb_position(&saved) && saved.publisher == m.owner && saved.track == m.track)
@@ -86,6 +93,12 @@ void hb_raw_frame(const hb_spoint_t *p)
     int fresh = hb_background(&m);
 #ifdef HB_JACK_GUEST
     if (fresh) jack_test(&m.state);
+#endif
+#ifdef HB_NOW_PLAYING_GUEST
+    if (fresh && m.op == HB_BG_CLOSE) observe_music(4, &m.state);
+    else if (fresh && m.op == HB_BG_PAUSE) observe_music(2, &m.state);
+    else if (fresh && m.state.playing && last_second != m.state.pos_ms / 1000 &&
+             m.state.pos_ms >= 1000) observe_music(1, &m.state);
 #endif
     if (fresh && m.owner == hb_shared->foreground &&
         (m.op == HB_BG_PAUSE || (m.state.playing && last_second != m.state.pos_ms / 1000 &&

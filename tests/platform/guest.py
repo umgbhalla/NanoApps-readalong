@@ -48,11 +48,12 @@ app, = (work / 'bundle').glob('*.nanoapp')
 opts = argparse.Namespace(kit=ra.KIT, repo=ra.APP, package=None, app=app,
     read_us=250, shift=2, timeout=240,
     qemu=Path(os.environ.get('QEMU_ARM', EMU / 'emulator/vendor/qemu-9.1.2/build/qemu-system-arm')))
-if scenario.startswith('vocalizer'):
-    import chapter_guest
+if scenario.startswith('vocalizer') or scenario == 'now_playing':
     from readalong_perf import SESSION_1
     opts.fixed, opts.model = True, SESSION_1
     opts.read_us, opts.shift = SESSION_1["read_us"], SESSION_1["shift"]
+if scenario.startswith('vocalizer'):
+    import chapter_guest
     chapter_guest.stage(ra, opts, work, reader=True)
 elif scenario == 'chapter':
     import chapter_guest
@@ -65,18 +66,18 @@ boot.write_text(boot.read_text().replace("../../emulator/tools/", str(ra.TOOLS) 
 files = work / 'Files'
 (files / 'Library/resident.hbapp').write_bytes(wrap_slot(
     (ROOT / 'system/silver_resident/build/silver_resident.hbapp').read_bytes()))
-if scenario.startswith('vocalizer'):
+if scenario.startswith('vocalizer') or scenario == 'now_playing':
     (files / 'Library/speechd.hbapp').write_bytes(wrap_slot(
         (ROOT / 'system/speechd/build/speechd.hbapp').read_bytes()))
 if scenario in ('speech', 'chapter'):
     (files / 'Data/speech-guest.flag').write_bytes(b'NanoEmu')
-if scenario in ('services', 'readalong', 'background_keys'):
+if scenario in ('services', 'readalong', 'background_keys', 'now_playing'):
     (files / 'Library/positiond.hbapp').write_bytes(wrap_slot(
         (ROOT / 'system/positiond/build/positiond.hbapp').read_bytes()))
-if scenario in ('resume', 'readalong'):
+if scenario in ('resume', 'readalong', 'now_playing'):
     (files / 'Library/resumed.hbapp').write_bytes(wrap_slot(
         (ROOT / 'system/resumed/build/resumed.hbapp').read_bytes()))
-if args.audiod or scenario in ('resume', 'services', 'unplug', 'unplug_away', 'readalong', 'background_keys'):
+if args.audiod or scenario in ('resume', 'services', 'unplug', 'unplug_away', 'readalong', 'background_keys', 'now_playing'):
     (files / 'Library/audiod.hbapp').write_bytes(wrap_slot(
         (ROOT / 'system/audiod/build/audiod.hbapp').read_bytes()))
 if scenario == 'unplug_away':
@@ -208,6 +209,9 @@ elif scenario == "audio_demo":
                 raise RuntimeError(f"PCM chain interruption: {row}")
         else:
             raise RuntimeError("missing six-second PCM drain")
+elif scenario == "now_playing":
+    import now_playing
+    now_playing.check(work)
 elif scenario == "background_keys":
     rows = (work / 'trace.txt').read_text().splitlines()
     def events(tag):
