@@ -201,8 +201,16 @@ static void drain(void)
 static hb_jack_t jack;
 static int watch_jack;
 
+#ifdef HBA_SPEECH
+extern int speech_tick(void);
+static int speech_busy;
+#endif
+
 static void tick(void)
 {
+#ifdef HBA_SPEECH
+    speech_busy = speech_tick();
+#endif
     if (watch_jack && hb_jack_lost(&jack, hb_jack_present())) {
         hb_audio_state_t a;
         hba_engine_get_state(&a);
@@ -253,6 +261,9 @@ static void *pump(void *arg)
             }
             in_pump = 0;
             delay = a.playing ? 20000u : 50000u;
+#ifdef HBA_SPEECH
+            if (speech_busy) delay = 10000u;
+#endif
             leave();
         }
         sleep_us(delay);
@@ -271,6 +282,27 @@ static int control(void)
     drain();
     return 1;
 }
+
+#ifdef HBA_SPEECH
+/* The service uses the same gate for commands, receiver and output.
+ * The permanent pump drains in-flight synthesis even after UI teardown. */
+int speech_lock(int poll)
+{
+    if (poll) {
+        if (!enter()) return 0;
+        drain();
+        return 1;
+    }
+    return control();
+}
+
+int speech_worker_start(void)
+{
+    return thread || (hba_out_init() && spawn(pump));
+}
+
+void speech_unlock(void) { leave(); }
+#endif
 
 static int finish(int result)
 {

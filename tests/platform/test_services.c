@@ -30,6 +30,24 @@ void *hb_reloc_load_file_checked_at(const char *path, int volume, void **arena,
     return loads == 1 ? NULL : (void *)payload_entry;
 }
 
+static int speech_active, music_owner;
+static int fake_speech(uint32_t caller, void *msg)
+{
+    hb_speech_t *m = msg;
+    assert(caller == 82);
+    if (m->op == HB_SAY_STOP) speech_active = 0;
+    if (m->op == HB_SAY_START) speech_active = 1;
+    m->state = speech_active ? HB_SAY_HELD : HB_SAY_IDLE;
+    return 1;
+}
+static int fake_audio(uint32_t caller, void *msg)
+{
+    hb_bg_message_t *m = msg;
+    if (m->op == HB_BG_OPEN) music_owner = caller;
+    m->owner = music_owner;
+    return 1;
+}
+
 int main(void)
 {
     hb_position_t m = {.op = HB_POSITION_SAVE, .track = 32, .ms = 7488};
@@ -65,5 +83,20 @@ int main(void)
     assert(!hb_background_send(&msg) && loads == 3);
     assert(!hb_background_send(&msg) && loads == 3);
     assert(hb_position(&m) && m.ms == 8000);
+    static const hb_service_api_t voice = {HB_SPEECH_V1, sizeof voice, fake_speech};
+    static const hb_service_api_t audio = {HB_BG_MAGIC, sizeof audio, fake_audio};
+    for (unsigned i = 0; i < sizeof directory / sizeof directory[0]; ++i) {
+        service_slot_t *slot = &directory[i];
+        if (slot->id == HB_SPEECH_V1) slot->api = &voice;
+        if (slot->id == HB_BG_MAGIC) { slot->blocked = 0; slot->api = &audio; }
+    }
+    hb_speech_t start = {.op = HB_SAY_START};
+    music_owner = 81;
+    assert(!hb_speech(&start) && !speech_active);
+    music_owner = 0;
+    assert(hb_speech(&start) && speech_active);
+    assert(!hb_background_send(&msg) && !music_owner);
+    speech_leave(82);
+    assert(!speech_active && hb_background_send(&msg) && music_owner == 82);
     puts("PASS service lifetime, caller, invalid sizes, retry, isolation and ABI rejection");
 }

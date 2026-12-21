@@ -1013,6 +1013,7 @@ static void hb_surface_teardown(void)
     void (*on_exit)(void) = s_shared.on_exit;
     s_shared.on_exit = 0;
     s_shared.hud_owner = 0;
+    speech_leave(s_shared.foreground);
     if (on_exit) on_exit();
     hb_audio_power_publish(&s_shared.surface_audio_us, 0);
     hb_keys_reset(&s_shared);

@@ -64,3 +64,18 @@ test: power
 power: | build
 	$(CC) -std=c11 -Wall -Wextra -Werror -I../../sdk -I../../system/silver_resident test_power.c -o build/power
 	./build/power
+
+.PHONY: speechd
+test: speechd
+speechd: | build
+	$(CC) -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -I../../sdk test_speechd.c -o build/speechd
+	./build/speechd
+
+.PHONY: vocalizer-book
+vocalizer-book: | build
+	test -f "$(RA_SOURCE)/app/ra_manifest.c"
+	$(CC) -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined \
+		-I"$(RA_SOURCE)/app" -I"$(RA_SOURCE)/core" -I"$(RA_SOURCE)/ui" -I../../sdk \
+		test_vocalizer_book.c "$(RA_SOURCE)/app/ra_manifest.c" "$(RA_SOURCE)/app/ra_chapter.c" \
+		"$(RA_SOURCE)/core/readalong.c" "$(RA_SOURCE)/ui/ra_inline_map.c" -o build/vocalizer-book
+	./build/vocalizer-book

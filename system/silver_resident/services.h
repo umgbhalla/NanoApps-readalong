@@ -3,6 +3,7 @@
 #include "audio/hba_media.h"
 #include "hb_position.h"
 #include "hb_resume.h"
+#include "hb_speech.h"
 
 /* Add one entry for each trusted native service. Never load a path supplied
  * by a surface. A rejected image might have started work, so quarantine it
@@ -15,10 +16,26 @@ typedef struct {
 } service_slot_t;
 
 static service_slot_t directory[] = {
+    {HB_SPEECH_V1, sizeof(hb_speech_t), HB_SAY_START, "/Library/speechd.hbapp", 0, 0},
     {HB_RESUME_V1, sizeof(hb_resume_t), HB_RESUME_LOAD, "/Library/resumed.hbapp", 0, 0},
     {HB_BG_MAGIC, sizeof(hb_bg_message_t), HB_BG_OPEN, "/Library/audiod.hbapp", 0, 0},
     {HB_POSITION_V1, sizeof(hb_position_t), HB_POSITION_SAVE, "/Library/positiond.hbapp", 0, 0},
 };
+
+/* Neither player may preempt the other. Reads never load a cold service. */
+static const hb_service_api_t *loaded_service(uint32_t id)
+{
+    for (unsigned i = 0; i < sizeof directory / sizeof directory[0]; ++i)
+        if (directory[i].id == id) return directory[i].api;
+    return 0;
+}
+
+static inline void speech_leave(uint32_t caller)
+{
+    const hb_service_api_t *api = loaded_service(HB_SPEECH_V1);
+    hb_speech_t stop = {.op = HB_SAY_STOP};
+    if (caller && api) api->send(caller, &stop);
+}
 
 static int service_dispatch(uint32_t id, void *message, uint32_t bytes)
 {
@@ -28,8 +45,22 @@ static int service_dispatch(uint32_t id, void *message, uint32_t bytes)
         service_slot_t *slot = &directory[i];
         if (id != slot->id) continue;
         if (bytes != slot->bytes || slot->blocked) return 0;
+        uint32_t op = *(const uint32_t *)message;
+        if (id == HB_SPEECH_V1 && op == HB_SAY_START) {
+            const hb_service_api_t *audio = loaded_service(HB_BG_MAGIC);
+            hb_bg_message_t status = {.op = HB_BG_STATUS};
+            if (audio) {
+                audio->send(hb_shared->foreground, &status);
+                if (status.owner) return 0;
+            }
+        }
+        if (id == HB_BG_MAGIC && op == HB_BG_OPEN) {
+            const hb_service_api_t *speech = loaded_service(HB_SPEECH_V1);
+            hb_speech_t status = {.op = HB_SAY_STATUS};
+            if (speech && (!speech->send(hb_shared->foreground, &status) ||
+                           status.state != HB_SAY_IDLE)) return 0;
+        }
         if (!slot->api) {
-            uint32_t op = *(const uint32_t *)message;
             if (op != slot->open_op && !(id == HB_RESUME_V1 && op == HB_RESUME_SAVE))
                 return 0;
             void *arena = 0;
