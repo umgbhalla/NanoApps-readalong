@@ -30,6 +30,7 @@ def copy_marks(previous, dest):
 parser = argparse.ArgumentParser()
 parser.add_argument('app', type=Path, help='ZIP from start package')
 parser.add_argument('scenario', type=Path)
+parser.add_argument('--runtime', type=Path, help='use all five wrapped files directly from a release ZIP')
 parser.add_argument('--audiod', action='store_true')
 parser.add_argument('--cold-from', type=Path, help='previous readalong guest directory')
 args = parser.parse_args()
@@ -64,22 +65,33 @@ else:
 boot = work / "boot.cjs"
 boot.write_text(boot.read_text().replace("../../emulator/tools/", str(ra.TOOLS) + "/"))
 files = work / 'Files'
-(files / 'Library/resident.hbapp').write_bytes(wrap_slot(
-    (ROOT / 'system/silver_resident/build/silver_resident.hbapp').read_bytes()))
-if scenario.startswith('vocalizer') or scenario in ('now_playing', 'home', 'snapshot'):
-    (files / 'Library/speechd.hbapp').write_bytes(wrap_slot(
-        (ROOT / 'system/speechd/build/speechd.hbapp').read_bytes()))
+if args.runtime:
+    from wrap_resident_slot import validate_slot
+    with zipfile.ZipFile(args.runtime) as z:
+        version = json.loads(z.read('build.json'))['resident_version']
+        for name in ('resident', 'audiod', 'positiond', 'resumed', 'speechd'):
+            key = f'Library/{name}.hbapp'
+            slot = z.read(key)
+            assert validate_slot(slot)[1] == version
+            (files / key).write_bytes(slot)
+        print('Staged release', args.runtime, version, flush=True)
+else:
+    (files / 'Library/resident.hbapp').write_bytes(wrap_slot(
+        (ROOT / 'system/silver_resident/build/silver_resident.hbapp').read_bytes()))
+    if scenario.startswith('vocalizer') or scenario in ('now_playing', 'home', 'snapshot'):
+        (files / 'Library/speechd.hbapp').write_bytes(wrap_slot(
+            (ROOT / 'system/speechd/build/speechd.hbapp').read_bytes()))
+    if scenario in ('services', 'readalong', 'background_keys', 'now_playing', 'home', 'snapshot'):
+        (files / 'Library/positiond.hbapp').write_bytes(wrap_slot(
+            (ROOT / 'system/positiond/build/positiond.hbapp').read_bytes()))
+    if scenario in ('resume', 'readalong', 'now_playing', 'home', 'snapshot'):
+        (files / 'Library/resumed.hbapp').write_bytes(wrap_slot(
+            (ROOT / 'system/resumed/build/resumed.hbapp').read_bytes()))
+    if args.audiod or scenario in ('resume', 'services', 'unplug', 'unplug_away', 'readalong', 'background_keys', 'now_playing', 'home', 'snapshot'):
+        (files / 'Library/audiod.hbapp').write_bytes(wrap_slot(
+            (ROOT / 'system/audiod/build/audiod.hbapp').read_bytes()))
 if scenario in ('speech', 'chapter'):
     (files / 'Data/speech-guest.flag').write_bytes(b'NanoEmu')
-if scenario in ('services', 'readalong', 'background_keys', 'now_playing', 'home', 'snapshot'):
-    (files / 'Library/positiond.hbapp').write_bytes(wrap_slot(
-        (ROOT / 'system/positiond/build/positiond.hbapp').read_bytes()))
-if scenario in ('resume', 'readalong', 'now_playing', 'home', 'snapshot'):
-    (files / 'Library/resumed.hbapp').write_bytes(wrap_slot(
-        (ROOT / 'system/resumed/build/resumed.hbapp').read_bytes()))
-if args.audiod or scenario in ('resume', 'services', 'unplug', 'unplug_away', 'readalong', 'background_keys', 'now_playing', 'home', 'snapshot'):
-    (files / 'Library/audiod.hbapp').write_bytes(wrap_slot(
-        (ROOT / 'system/audiod/build/audiod.hbapp').read_bytes()))
 if scenario == 'unplug_away':
     # Use the neighboring tile only on this disposable guest disk.
     from package_app import manifest_for, MANIFEST

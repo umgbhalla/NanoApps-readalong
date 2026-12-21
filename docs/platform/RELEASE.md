@@ -128,7 +128,7 @@ source timestamp for a later release.
 
 ### RC5.1
 
-Foreground apps can [request Home](home.md). Guest r9f6bf9 verified two requested exits, one physical exit and P8 reattachment. Clean build r722105.
+Foreground apps can [request Home](home.md). Exact ZIP guest r592d09 verified two requested exits, one physical exit and P8 reattachment. Clean build r722105.
 
 ### RC5
 

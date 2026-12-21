@@ -3,7 +3,7 @@
 ## Session 4 platform work
 
 A complete. Source 72638a6 and tests 3560311. RC5.1, [Home API](home.md),
-guest r9f6bf9 and host/ARM r722105. All five guest payloads matched.
+guest r592d09 from the ZIP and host/ARM r722105. Earlier r9f6bf9 mixed builds.
 Next B launch scanout, C stock publication, D background voice and
 chapter gap, E combined RC6. Check the bus before each. No device work.
 Use build/platform-work/rc6 scripts for private builds. Do not overwrite

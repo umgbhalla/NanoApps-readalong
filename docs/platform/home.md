@@ -32,7 +32,8 @@ path decides whether to navigate and owns the transition.
 
 Host test_home.c covers compatibility, duplicate suppression, ownership
 and cancellation. r722105 built the five RC5.1 targets and ran the host
-suite. Guest r9f6bf9 used matching payloads. The test-only Narration
+suite. Guest r9f6bf9 used the new resident with older audio services.
+Guest r592d09 staged all five files from the exact release ZIP and passed. The test-only Narration
 surface claims keys, releases a top-strip tap into two immediate requests,
 then lets the stock exit hook run. Only the first request is accepted.
 One real Home key replay between two requests gives the comparison.
