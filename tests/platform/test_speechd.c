@@ -32,7 +32,9 @@ static unsigned played, finished, starts, drains;
 static hba_out_pull_fn render;
 static int16_t buf[2000];
 uint32_t hb_time_uptime_us(void) { return now; }
-uint32_t hb_os_heap_largest(void) { return free_bytes; }
+static uint32_t largest = 8000000;
+uint32_t hb_os_heap_largest(void) { return largest; }
+uint32_t hb_os_heap_free(void) { return free_bytes; }
 void *hb_os_alloc(uint32_t n) { return malloc(n); }
 void hb_os_free(void *p) { free(p); }
 void hb_trace_log(const char *s, uint32_t a, uint32_t b) { (void)s; (void)a; (void)b; }
@@ -78,6 +80,9 @@ int main(void)
     free_bytes = sizeof *pool;
     assert(!send(42, &m) && !pool);
     free_bytes = 8000000;
+    largest = sizeof *pool - 1;
+    assert(!send(42, &m) && !pool);
+    largest = sizeof *pool + 4096;
     assert(send(42, &m) && sh.surface_audio_us == now);
     a[0] = 'X';
     assert(!send(43, &m) && speech_tick() && !strcmp(phrase,"Alpha"));

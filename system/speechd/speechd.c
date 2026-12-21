@@ -238,8 +238,14 @@ static int start(uint32_t caller, hb_speech_t *m)
 {
     if (init_error) return 0;
     stop();
-    if (!pool && hb_os_heap_largest() >= sizeof *pool + 1536u * 1024u)
-        pool = hb_os_alloc(sizeof *pool);
+    if (!pool) {
+        /* Only the chapter needs a contiguous block. The warm voice and
+         * receiver can split the heap across chapter changes or re-entry. */
+        unsigned largest = hb_os_heap_largest(), available = hb_os_heap_free();
+        if (largest >= sizeof *pool && available >= sizeof *pool + 1536u * 1024u)
+            pool = hb_os_alloc(sizeof *pool);
+        hb_trace_log(pool ? "SAYHEAP" : "SAYNOMEM", largest, available);
+    }
     if (!pool || !copy_chapter(m) || !speech_worker_start()) return 0;
     if (!initialized) {
         init_error = voice_init();
