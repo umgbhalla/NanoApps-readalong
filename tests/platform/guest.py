@@ -48,13 +48,18 @@ app, = (work / 'bundle').glob('*.nanoapp')
 opts = argparse.Namespace(kit=ra.KIT, repo=ra.APP, package=None, app=app,
     read_us=250, shift=2, timeout=240,
     qemu=Path(os.environ.get('QEMU_ARM', EMU / 'emulator/vendor/qemu-9.1.2/build/qemu-system-arm')))
-ra.stage(opts, work)
+if scenario == 'chapter':
+    import chapter_guest
+    os.environ.update(NANO7_HUD='1', NANO7_HUD_LOG='1')
+    chapter_guest.stage(ra, opts, work)
+else:
+    ra.stage(opts, work)
 boot = work / "boot.cjs"
 boot.write_text(boot.read_text().replace("../../emulator/tools/", str(ra.TOOLS) + "/"))
 files = work / 'Files'
 (files / 'Library/resident.hbapp').write_bytes(wrap_slot(
     (ROOT / 'system/silver_resident/build/silver_resident.hbapp').read_bytes()))
-if scenario == 'speech':
+if scenario in ('speech', 'chapter'):
     (files / 'Data/speech-guest.flag').write_bytes(b'NanoEmu')
 if scenario in ('services', 'readalong'):
     (files / 'Library/positiond.hbapp').write_bytes(wrap_slot(
@@ -101,6 +106,8 @@ elif scenario == "readalong":
     assert all(e["event"] in ("take", "complete") for e in events
                if int(e["frame"]) < 11*44100)
     print("reattached", live, "saved", pairs("P8SAVE"), "edges", pairs("RAEDGE"))
+elif scenario == "chapter":
+    chapter_guest.check(work)
 elif scenario == "speech":
     from speech_check import check
     check(work)
