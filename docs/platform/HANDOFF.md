@@ -7,6 +7,9 @@ guest r592d09 from the ZIP and host/ARM r722105. Earlier r9f6bf9 mixed builds.
 B complete. Source c222acb and RC5.2. See [Home pixels](home.md).
 r9fefdc and rf8c9c3 built and reproduced all five files. Exact release
 r0011ec verified three launch dumps with only the selected tile darkened.
+Claude requested A2 on the bus after B. [Landscape](landscape.md)
+complete in 86b5dc4, RC5.3, rf4282d and r2f67ef. Use HB_LV_ROTATE
+and preserve the direct portrait guard. No modeled MADCTL rotation.
 Next C stock publication, D background voice and
 chapter gap, E combined RC6. Check the bus before each. No device work.
 Use build/platform-work/rc6 scripts for private builds. Do not overwrite

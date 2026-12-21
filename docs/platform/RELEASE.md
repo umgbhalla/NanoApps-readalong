@@ -1,6 +1,6 @@
-# RC5.2 ReadAlong platform
+# RC5.3 ReadAlong platform
 
-[Download the P2 + P5 + P8 runtime](releases/NanoApps-RC5.2.zip).
+[Download the P2 + P5 + P8 runtime](releases/NanoApps-RC5.3.zip).
 Use only with an existing NanoApps disk bootstrap on RetailOS 1.1.2
 (39A10023), ABI 2. This is a disk runtime update. It contains no firmware,
 ReadAlong app, books or speech demo. No device was used for this release.
@@ -19,7 +19,8 @@ the display to turn off during P8 playback and asks RetailOS to defer
 unforced system sleep. See [power checks](P8.md#screen-off-playback).
 RC4.2 retains a confirmed jack connection across transient read failures
 and reserves worker trace space for pause and error events. See [wired
-pause](unplug.md). Earlier releases are [NanoApps-RC5.1.zip](releases/NanoApps-RC5.1.zip),
+pause](unplug.md). Earlier releases are [NanoApps-RC5.2.zip](releases/NanoApps-RC5.2.zip),
+[NanoApps-RC5.1.zip](releases/NanoApps-RC5.1.zip),
 [NanoApps-P2-P5-P8-RC5.zip](releases/NanoApps-P2-P5-P8-RC5.zip),
 [RC4.2](releases/NanoApps-P2-P8-RC4.2.zip), [RC4.1](releases/NanoApps-P2-P8-RC4.1.zip),
 [RC4 keys only](releases/NanoApps-P2-P8-RC4.zip)
@@ -33,9 +34,9 @@ and [RC3](releases/NanoApps-P2-P8-RC3.zip).
 | Library/resumed.hbapp | 1168 | Two validated disk checkpoints per recording |
 | Library/speechd.hbapp | 59852 | Optional foreground Vocalizer and PCM queue |
 
-Build source `c222acbbe65b2f8c703ef10e1e9c696dbe646926`.
-All five HRL1 images have HBVR metadata, version 1797839063
-(`0x6b28d8d7`), firmware `0x00010102` and a checked trailing checksum.
+Build source `86b5dc4fe004f7dd67df4c27ef8cc86f8e18f561`.
+All five HRL1 images have HBVR metadata, version 1797839553
+(`0x6b28dac1`), firmware `0x00010102` and a checked trailing checksum.
 Use the wrapped files from the ZIP. The raw make outputs lack the wrapper.
 
 ## Verify on the Mac
@@ -45,8 +46,8 @@ directory. Keep build.json and SHA256SUMS on the Mac.
 
 ```sh
 set -e
-ZIP=docs/platform/releases/NanoApps-RC5.2.zip
-echo "f88298c5d7276c634b569d7f9a3e48a9d01e9979f28629ec5bcc2706b8805dbc  $ZIP" | shasum -a 256 -c -
+ZIP=docs/platform/releases/NanoApps-RC5.3.zip
+echo "b28543429718b4e77311d7b869c429bc67a3f7067c4a5aa8604b41daddd1c697  $ZIP" | shasum -a 256 -c -
 echo "b9d924e8f2fa52f541208f4a12b32395b31576f21cbd26d9f87c9fa194d0b59a  docs/platform/releases/ReadAlong-Vocalizer-RC5.zip" | shasum -a 256 -c -
 mkdir -p build
 STAGE=$(mktemp -d "$PWD/build/runtime-XXXXXX")
@@ -118,7 +119,7 @@ for name in silver_resident audiod positiond resumed speechd; do
     if [ "$name" = silver_resident ]; then slot=resident; fi
     nice -n 10 python3 tools/wrap_resident_slot.py \
       "system/$name/build/$name.hbapp" "build/runtime-rebuilt/Library/$slot.hbapp" \
-      --version 1797839063
+      --version 1797839553
     cmp "build/runtime-rebuilt/Library/$slot.hbapp" "$STAGE/Library/$slot.hbapp"
 done
 nice -n 10 make -j2 -C tests/platform test
@@ -134,6 +135,10 @@ Foreground apps can [request Home](home.md). Exact ZIP guest r592d09 verified tw
 ### RC5.2
 
 Interactive launches can copy [Home pixels](home.md#home-pixels-before-the-first-draw) during initialization. Build r9fefdc ran the full host suite. Clean reproduction rf8c9c3 matched all five files. Exact ZIP guest r0011ec verified three launch dumps and the Home regression.
+
+### RC5.3
+
+The [landscape SDK and demo](landscape.md) preserve direct portrait drawing. Host/ARM rf4282d and calibrated r2f67ef passed. Orientation lives in the app. The five runtime slots carry the new build version.
 
 ### RC5
 
