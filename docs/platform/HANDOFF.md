@@ -12,23 +12,30 @@ Session 3 on RC3 resident 15fcecc6 had foreground single/double, no
 perceived triple and no Home double/triple. There is no resident timing
 window. See [P2](P2.md). ReadAlong d355b4d adds triple feedback.
 Platform c8bb431 is pushed. See [P8](P8.md) for copied cue ownership
-and [RC4](RELEASE.md) for guest evidence. Codex supplied reader c62f862.
+and [RC4.1](RELEASE.md) for guest evidence. Codex supplied reader c62f862.
 Host 338 audio checks and both pinned guests r6055ad passed. Codex's
 r399964 exercised the real reader and all six background gestures.
 
-Power work in progress. Home no-wake and manual Power both entered IRAM
-suspend even with playback. Codex is testing build/platform-work/rc4/power1.zip
-(guest only). Trial adds an eight-slot resident IPodPowerListener, changes
-only AllowUnforcedSleep and publishes two short-lived playback timestamps.
-Check BGPOWER, the no-touch Art recording, a paused control and a dark wake.
-Keep this code out of the release until verified. The original RC4 ZIP is
-pinned to c8bb431. Do not rebuild that ZIP from the power worktree.
+RC4 keys c8bb431 and package 0a09c0f are superseded by RC4.1.
+Power source fc0cebe uses a boot-lifetime IPodPowerListener with a
+five-second playback timeout for audiod and a separate local player vote.
+The resident only changes AllowUnforcedSleep. The panel can go dark.
+Clean ARM and host r42f9aa, byte reproduction r492763 and pinned P2/P8
+rf9509d passed. ReadAlong 1b3309e r3b93a7 and rf6f790 continued past
+the old Home stop at 163 s, all 6978078 frames exact through 187 s.
+Pinned reader reabc50 reattached at 9613 ms after six Home actions.
+Pinned local r044477 and r8ac923 matched 6978474 frames across wake.
+See [power evidence](P8.md#screen-off-playback) for paused and manual
+screen-off controls. The manual trial lost 88 deferred trace records.
+Retain critical worker counters across long UI absences in a later pass.
+No hardware testing on this branch. Device checks go through Claude.
+Use the current release SHA and pairing notes in RELEASE.md.
 
 ## Previous work after RC3
 
 Claude resumed P5 after the RC3 freeze. Work only in NanoApps-platform
 on branch platform. At restart mine/platform and HEAD matched cb6b6cc
-([RC3 release](RELEASE.md)). Do not install on a device or flash anything.
+([RC3 release](releases/NanoApps-P2-P8-RC3.zip)). Do not install on a device or flash anything.
 Keep one background wait armed. Check build/platform-work/mail before
 starting another consumer. Always use the explicit ReadAlong root and
 codex-platform identity shown below. Ask codex for the single QEMU slot

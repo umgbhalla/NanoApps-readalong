@@ -169,6 +169,8 @@ elif scenario == "background_keys":
     rows = (work / 'trace.txt').read_text().splitlines()
     def events(tag):
         return [(int(a, 16), int(b, 16)) for name, a, b in map(str.split, rows) if name == tag]
+    registration, = events("BGPOWER")
+    assert registration[1] & 8  # HB_SERVICE_AUDIO_POWER, once across re-entry
     assert events("BGCUES") == [(1, 9)]
     assert not events("RAPHK") and not events("BGFAIL") and not events("BGEDGE")
     keys, results = events("BGKEY"), events("BGRESULT")

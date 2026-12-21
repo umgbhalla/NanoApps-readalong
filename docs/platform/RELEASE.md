@@ -1,27 +1,29 @@
-# RC4 background key release
+# RC4.1 background keys and screen-off playback
 
-[Download the P2 + P8 runtime](releases/NanoApps-P2-P8-RC4.zip).
+[Download the P2 + P8 runtime](releases/NanoApps-P2-P8-RC4.1.zip).
 Use only with an existing NanoApps disk bootstrap on RetailOS 1.1.2
 (39A10023), ABI 2. This is a disk runtime update. It contains no firmware,
 ReadAlong app, books or speech demo. No device was used for this release.
 
 **Pair with a cue-enabled ReadAlong build.** The tested app was
-`c62f862` at 1x with a single recording and no figures. A P8 client
+`1b3309e` at 1x with a single recording and no figures. A P8 client
 without a cue map can pause and resume at Home. Double and triple are
-consumed without a seek. Local playback stops on Home. This release
-does not address prolonged screen-off suspension. The earlier
-[RC3 bundle](releases/NanoApps-P2-P8-RC3.zip) remains available.
+consumed without a seek. Local playback stops on Home. RC4.1 allows
+the display to turn off during P8 playback and asks RetailOS to defer
+unforced system sleep. See [power checks](P8.md#screen-off-playback).
+Earlier releases are [RC4 keys only](releases/NanoApps-P2-P8-RC4.zip)
+and [RC3](releases/NanoApps-P2-P8-RC3.zip).
 
 | File inside the ZIP | Bytes | Role |
 |---|---:|---|
-| Library/resident.hbapp | 60072 | P2 foreground priority and P8 background routing |
-| Library/audiod.hbapp | 59772 | MP3 playback, copied sentence map and wired pause |
+| Library/resident.hbapp | 60488 | Foreground priority, Home routing and power listener |
+| Library/audiod.hbapp | 59788 | Playback, sentence map, wired pause and power updates |
 | Library/positiond.hbapp | 188 | Book position for the current boot |
 | Library/resumed.hbapp | 1168 | Two validated disk checkpoints per recording |
 
-Build source `c8bb4315dc632e5a655c3001d3f75df8188a6e21`.
-All four HRL1 images have HBVR metadata, version 1797833318
-(`0x6b28c266`), firmware `0x00010102` and a checked trailing checksum.
+Build source `fc0cebe094ee5a506041657dab312944fe5c7e44`.
+All four HRL1 images have HBVR metadata, version 1797833676
+(`0x6b28c3cc`), firmware `0x00010102` and a checked trailing checksum.
 Use the wrapped files from the ZIP. The raw make outputs lack the wrapper.
 
 ## Verify on the Mac
@@ -31,10 +33,10 @@ directory. Keep build.json and SHA256SUMS on the Mac.
 
 ```sh
 set -e
-ZIP=docs/platform/releases/NanoApps-P2-P8-RC4.zip
-echo "2a36a17ea2c2ff6686f8eb57f6d786e15cba5b148eb74d271bb7e43f507f7ce5  $ZIP" | shasum -a 256 -c -
+ZIP=docs/platform/releases/NanoApps-P2-P8-RC4.1.zip
+echo "8f7e6454fdf66d325d813882efa8025a1062f7950c579d592027e456fb7b42bf  $ZIP" | shasum -a 256 -c -
 mkdir -p build
-STAGE=$(mktemp -d "$PWD/build/rc4-XXXXXX")
+STAGE=$(mktemp -d "$PWD/build/rc41-XXXXXX")
 unzip -q "$ZIP" -d "$STAGE"
 (cd "$STAGE" && shasum -a 256 -c SHA256SUMS)
 printf '%s\n' "$STAGE"
@@ -62,12 +64,16 @@ printf '%s\n' "$STAGE"
 
 ## Acceptance and rollback
 
-In a G4 book, verify one single click toggles play, one double goes next
-and one triple goes back or restarts after two seconds. Check RAKEYABI 2, RAKEYEV 1/2/3 and one matching
-RAPHK per gesture. Holds, volume and Home retain stock behavior with
-ReadAlong claim 2. At Home with an active P8 recording, repeat the gestures while playing
-and paused. Confirm one BGKEY/BGRESULT pair per action, no Music overlay
-and live reattachment at the new position. Check stock handling after CLOSE.
+In a G4 book, verify that single toggles play and double goes next.
+Triple goes back or restarts when more than two seconds into a sentence.
+Check RAKEYABI 2, RAKEYEV 1/2/3 and one RAPHK per gesture. Holds,
+volume and Home retain stock behavior with ReadAlong claim 2. At Home,
+repeat the gestures with P8 playing and paused. Confirm one BGKEY/BGRESULT
+pair per action, no Music overlay and live reattachment at the new position.
+Check stock handling after CLOSE.
+With a long recording, leave Home untouched for over three minutes.
+Check that the display goes dark, the audio continues and the position
+advances. Repeat after manual screen-off. Pause and check normal sleep.
 
 With a P8-enabled client, play through Home and Quiz and return to the
 advancing position. At low volume check physical wired removal with the
@@ -80,7 +86,7 @@ If the device fails to launch, keys leak, audio stalls or any readback
 differs, stop the trial. Remount the verified volume. Stage and compare
 the backed-up files under temporary names. Restore the old resident and
 each prior service before restarting. For a previously absent service,
-remove only the RC4 copy after its hash matches the release. Preserve
+remove only the RC4.1 copy after its hash matches the release. Preserve
 unrelated files and reading progress. Restore the paired app if it changed
 and needs the newer resident. Sync, compare with the backup hashes, eject
 and restart. Check the prior Home screen, app launch and stock controls.
@@ -98,11 +104,11 @@ for name in silver_resident audiod positiond resumed; do
     slot=$name
     if [ "$name" = silver_resident ]; then slot=resident; fi
     nice -n 10 python3 tools/wrap_resident_slot.py \
-      "system/$name/build/$name.hbapp" "build/rc4-rebuilt/Library/$slot.hbapp" \
-      --version 1797833318
-    cmp "build/rc4-rebuilt/Library/$slot.hbapp" "$STAGE/Library/$slot.hbapp"
+      "system/$name/build/$name.hbapp" "build/rc41-rebuilt/Library/$slot.hbapp" \
+      --version 1797833676
+    cmp "build/rc41-rebuilt/Library/$slot.hbapp" "$STAGE/Library/$slot.hbapp"
 done
-nice -n 10 make -j2 -C tests/platform audio keys services resume
+nice -n 10 make -j2 -C tests/platform test
 ```
 
 The pinned version above is only for reproducing this source. Use a new
@@ -110,9 +116,17 @@ source timestamp for a later release.
 
 | Check | Result |
 |---|---|
-| r38b72f | Clean ARM builds passed. All 338 host audio checks plus keys, services, resume, touch, feedback and speech passed in a separate local run. |
-| r6055ad | The ZIP resident matched both guests. P2 delivered 14 edges and exactly single, double, triple, hold and release. Narration also matched audiod and positiond. At Home it paused at 6212 ms, sought to 7488 then 0 held, resumed, advanced to 7488 and restarted from 10448 at 7488. Home images matched byte for byte. It reattached playing at 8976 ms. |
-| r399964 | Codex ran ReadAlong c62f862 with this ZIP. The reader published nine cues in 9096 us. After unload, the six gestures gave 4641, 7488, 0 ms held, then 0, 7488, 7488 ms playing. Reattachment was at 9614 ms. All seven Home screenshots matched. |
+| r42f9aa and r492763 | Clean ARM builds passed the Thumb FP gate. All four wrapped images reproduced byte for byte. The host suite passed 338 audio checks plus keys, services, power, resume, touch, feedback and speech. The power test also passed ASan and UBSan. |
+| rf9509d | Both guests used the ZIP resident. P2 delivered 14 edges and exactly single, double, triple, hold and release. Narration used matching audiod and positiond. It paused at 6213 ms, sought to 7488 then 0 held, resumed, advanced to 7488 and restarted from 10447 at 7488. Home images matched byte for byte. It reattached playing at 8962 ms. |
+| r3b93a7 and rf6f790 | ReadAlong 1b3309e on Art played 6,978,078 reference-matched frames through 187 seconds. No wake input after Home. The panel was black at 125, 163 and 187 seconds. RC4 alone stopped at 163.487 seconds. |
+| reabc50 and r06ab8e | The full Lantern reader published nine text intervals. At Home single paused at 4640 ms, double sought to 7488 held, triple sought to 0 held, single resumed, double advanced to 7488 and triple restarted at 7488. The seven Home screenshots matched. It reattached playing at 9613 ms. All 985,517 audio frames matched the reference. |
+| r044477 and r8ac923 | Local playback with the new reader power call matched 6,978,474 frames across manual screen-off and wake. The worker dropped 88 diagnostic records during the dark interval, limiting timing analysis. |
+
+The reader ZIP for the pinned tests had SHA-256
+`c2a2015a68ffa870d58b16150c02ca1849067c9dfd1791384f73e15c3e10377a`.
+It is separate from the runtime. The earlier RC4 full reader guest
+r399964 on c62f862 matched all 985533 output frames through six Home
+actions. See [P8](P8.md) for the paused control and trace limits.
 
 See [P2 timing](P2.md), [P8 ownership](P8.md), [resume](resume.md)
 and [unplug](unplug.md). Guest evidence covers firmware dispatch and
