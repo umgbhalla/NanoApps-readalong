@@ -41,6 +41,30 @@ def inspect(image):
     code(0x083fda1c, '006f 0028 02d0 0168 4969 0847 7047')  # +0x70 dependency
     code(0x0841828c, '2de9ff5f 0646 0068 0c46 9146')  # SFX Play
     assert at(player+0x79, 1) == b'\0' and word(player+0x70) == 0
+    # Stock Now Playing model, item identity and time parameters.
+    code(0x084056d0, '10b5064ca068002806d14ff4627027f0b1fe61f65ffaa06010bd')
+    assert word(0x084056ec) + 8 == 0x0881300c
+    model = word(0x0881300c)
+    assert word(model) == word(0x08266cc8) == 0x087af3c8
+    assert at(word(0x082652fc), 22) == b'TMediaNowPlayingModel\0'
+    code(0x082651d0, '7cb5044630300d460646a0f1b6fe')
+    code(0x08405f4a, '01460120d1e90223d24372ea030200d10020')
+    assert word(model+0x38) == word(model+0x3c) == 0xffffffff
+    assert at(0x0829d408, 20) == b'NowPlayingStartTime\0'
+    assert at(0x0829d41c, 18) == b'NowPlayingEndTime\0'
+    code(0x0829d2cc, '7af19afb040002d1')
+    code(0x0829d2ea, 'd0f8b8602046b047')
+    # Touch controller -> player interface -> adjusted self -> state gate.
+    assert at(0x0829c878, 16) == b'HandlePlayPause\0'
+    code(0x0829c70e, '5aa130468ef18aeb5c4f002853d0')
+    code(0x0829c7c4, 'bc4255d0d5f8d000c7f796fd')
+    code(0x082642fc, '10b5b3f181fb0168d1f8c0200021bde810401047')
+    code(0x08417a04, '10b5fdf79bfa002800d01c3010bd')
+    assert word(word(player+0x1c)+0xc0) == 0x084b6539
+    code(0x084b6538, '1c3840f507be')
+    code(0x081f714c, '10b5044606f264fc00281cd02068d0f8001220468847002815d1')
+    code(0x081f717a, 'd0f810212046bde810401047d0f818112046bde810400847')
+    print('PASS Now Playing model, item sentinel, time parameters and touch transport')
     print('PASS stock player, raw state, navigation predicate, SFX entry and idle baseline')
 
 
@@ -62,6 +86,9 @@ def check(work):
 
     stock, states, voice = map(events, ('NPSTOCK', 'NPSTATE', 'NPVOICE'))
     print('player', set(stock), 'states', states, 'narration', voice)
+    items = events('NPITEM')
+    print('Now Playing model and empty flag', set(items))
+    assert len(items) == len(states) and len(set(items)) == 1 and items[0][1] == 1
     assert not events('NPBAD') and len(set(stock)) == 1
     assert len(stock) == len(states) == len(voice) and all(state == 0 for _, state in states)
     phases = [i for i, _ in states]
