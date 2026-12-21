@@ -534,20 +534,17 @@ bool hb_bmp_load_to(const char *path, void *out_pixels,
                     uint32_t out_capacity,
                     int16_t *out_w, int16_t *out_h, int *out_bpp);
 
-/* ---- Screen orientation (hb_orientation.c) ----
+/* ---- Screen orientation (hb_orientation.c) ---- */
 
-   Read / write the OS screen rotation. Reads/writes the
-   General.UIRotation setting and calls the Silver rotation handler
-   to apply it (compositor re-renders). Homebrew apps drawing
-   directly to MIPI see the raw 240x432 framebuffer regardless of
-   rotation — transform coordinates yourself if you want to follow
-   the OS orientation. */
-/* Poll once per foreground frame. The change flag is consumed on read.
- * These functions sample gravity and never change the global preference. */
+/* App-local gravity sample. Poll once per foreground frame. A stable
+ * 200 ms tilt prevents repeated reflows. The change flag clears on read.
+ * Pass the angle to hb_display_set_rotation() for LVGL surfaces. */
 enum { HB_PORTRAIT = 0, HB_LANDSCAPE_LEFT = 90, HB_LANDSCAPE_RIGHT = 270 };
 int hb_orientation(void);
 int hb_orientation_changed(void);
 
+/* Global General.UIRotation setting. Applying it changes the stock UI.
+ * Direct LCD drawing still uses the physical 240x432 coordinates. */
 int32_t hb_orientation_get(void);              /* 0/90/180/270 */
 void    hb_orientation_set(int32_t degrees);   /* writes + applies */
 void    hb_orientation_apply_from_accel(void); /* trigger auto-rotate */

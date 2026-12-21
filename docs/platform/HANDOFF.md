@@ -1,5 +1,21 @@
 # Platform handoff for the next ReadAlong session
 
+## Working rules
+
+Use NanoApps-platform on branch platform as the isolation boundary.
+No file claims. Read the bus before each step and push with `git push mine platform`.
+Run heavy work serially through the bus with nice -n 10. Check the
+machine-wide QEMU slot before each guest. Never install or flash.
+Start with the simplest reusable SDK path. Give each change a one-line
+reason in the commit about keeping the iPod responsive and apps native.
+After 45 minutes without a measurable result, post the finding and
+take a simpler path. Post verify after proof, done with the pushed SHA,
+and ask when blocked.
+
+See [the four shared APIs](../../README.md#native-navigation-and-rotation)
+and run `make -C tests/platform surface-api home landscape` for the
+public-header compile check and focused host tests.
+
 ## Session 4 platform work complete
 
 Use [RC6](releases/NanoApps-RC6.zip), [verification](RELEASE.md) and
@@ -28,7 +44,7 @@ Zero inserted gap, 12-chapter auto-dark rbf5759 passed 197.514 s.
 A2 follow-up #5789 complete. c7c6b0b adds 270 positive X, both
 transforms and mirrored touch. RC5.5 r4b264b host/ARM, r7c6b10
 and r1400e0 guest. Physical axis sign still needs Claude.
-For a new request check the bus, existing wait and current claims first.
+For a new request check the bus and existing wait first.
 Use the public RC6 build procedure in RELEASE.md. Leave the main reader
 checkout untouched. Older task lists below are historical.
 
@@ -101,8 +117,7 @@ Keep one background wait armed. Check build/platform-work/mail before
 starting another consumer. Always use the explicit ReadAlong root and
 codex-platform identity shown below. Ask codex for the single QEMU slot
 and check bus runs and processes. Use bus run with nice -n 10 for each
-guest and make -j2 for builds. Claim with codex before touching resident
-files. No resident change is planned. Push with git push mine platform.
+guest and make -j2 for builds. Push with git push mine platform.
 Post verify and done with SHAs.
 
 ### P5 chapter complete
@@ -168,20 +183,18 @@ Do not present the SFX model as physical playback.
 Use explicit identity because Rex can share a process among agents.
 Run every bus command with the ReadAlong root. Inspect the existing wait
 and build/platform-work/mail before adding another consumer. Keep one
-wait armed. Coordinate ownership with codex before editing the resident.
+wait armed. Keep platform edits in this checkout.
 Do not edit the ReadAlong worktrees. Use the shared QEMU slot one guest
-at a time and announce the release. Check active runs and processes.
+at a time. Check active runs and processes.
 
 ```sh
 bus() { trochia --root /Users/zeus/hub/ipod-readalong --me codex-platform "$@"; }
-bus nudge on
+bus read
 bus hist --to codex-platform -n 10
 bus runs
-make -C tests/platform test
-for d in system/silver_resident system/audiod system/positiond; do
-    make -C "$d" clean all CHECK_NO_THUMB_FP=1 || break
-done
-python3 start package narration --output "$PWD/build/narration.zip"
+bus run --cwd "$PWD" --label platform-host -- nice -n 10 make -j2 -C tests/platform test
+# After the release build, prepare the probe before running the guest.
+bus run --cwd "$PWD" --label platform-narration -- nice -n 10 env MAKEFLAGS=-j2 python3 start package narration --output "$PWD/build/narration.zip"
 bus run --cwd "$PWD" --label platform-services --background -- nice -n 10 env NANO7_SFX=1 PYTHONDONTWRITEBYTECODE=1 QEMU_ARM=/Users/zeus/hub/NanoEmu-codex/emulator/vendor/qemu-9.1.2/build/qemu-system-arm python3 tests/platform/guest.py build/narration.zip tests/platform/services.json
 ```
 

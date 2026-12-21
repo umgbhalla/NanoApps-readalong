@@ -91,3 +91,8 @@ test: landscape
 landscape: | build
 	$(CC) -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -I../../sdk test_landscape.c ../../sdk/hb_orientation.c -o build/landscape
 	./build/landscape
+
+.PHONY: surface-api
+test: surface-api
+surface-api:
+	$(CC) -std=c11 -Wall -Wextra -Werror -I../../sdk -fsyntax-only test_surface_api.c

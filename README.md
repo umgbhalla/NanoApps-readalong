@@ -126,6 +126,19 @@ See [cold resume](docs/platform/resume.md), [wired unplug](docs/platform/unplug.
 Run `make -j2 -C tests/platform test` for the host suite. See `apps/audio_demo`,
 `apps/touch2_demo` and `apps/narration` for examples.
 
+### Native navigation and rotation
+
+Any surface app can use the Home APIs on a compatible [resident](docs/platform/RELEASE.md).
+For LVGL rotation, build with `EXTRA_CFLAGS += -DHB_LV_ROTATE`.
+See the [public SDK example](tests/platform/test_surface_api.c) and [Landscape demo](apps/landscape).
+
+| Public API | Why use it |
+|---|---|
+| [`hb_app_request_home()`](docs/platform/home.md) | Queue one native Home action so an exit gesture follows the button path without blocking the app. |
+| [`hb_launch_snapshot()`](docs/platform/home.md#home-pixels-before-the-first-draw) | Copy the actual Home image once at launch so transitions start on the pressed icon without a permanent resident buffer. |
+| [`hb_orientation()`](docs/platform/landscape.md) | Wait for 200 ms of stable tilt so small movements do not trigger repeated layout changes. |
+| [`hb_display_set_rotation()`](docs/platform/landscape.md) | Rotate drawing and touch together so taps land naturally and portrait keeps its direct drawing path. |
+
 ### How `./start` works
 
 `./start` is the single entry point for everything: building, installing, scaffolding new apps, pulling screenshots, and repairing the disk. It connects directly to the iPod over USB on macOS and Linux. It finds the iPod's disk automatically by its SCSI model, so you never need to know the device node or give the volume a particular name.

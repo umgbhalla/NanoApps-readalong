@@ -35,8 +35,9 @@ void hb_lv_set_frame_cb(void (*cb)(void));
  * ON TOP of LVGL (e.g. a hardware overlay via hb_compositor). Pass 0 to clear. */
 void hb_lv_set_post_cb(void (*cb)(void));
 
-/* The display framebuffer (LVGL renders directly into it; XRGB8888, w*h*4,
- * GPU-addressable). For an app frame cb that wants hardware 2D (hb_compositor). */
+/* Logical XRGB8888 draw buffer, w*h*4 bytes. Query again after rotation.
+ * In landscape this is a 432x240 software canvas. Do not assume it is
+ * the physical framebuffer or that the GPU can address it. */
 void *hb_lv_framebuffer(void);
 int   hb_lv_fb_width(void);
 int   hb_lv_fb_height(void);
