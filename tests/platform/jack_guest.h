@@ -13,6 +13,27 @@ static void jack_event(unsigned event, unsigned selector)
     hb_trace_log("ANTENNA", event, hb_jack_present());
 }
 
+#ifdef HB_JACK_AWAY
+/* A second surface injects tuner events after Home. No status polls from
+ * this surface. Only the returning owner drains the daemon trace. */
+static void jack_away(void)
+{
+    static uint32_t start;
+    static unsigned step;
+    if (!start) start = hb_time_uptime_us();
+    uint32_t dt = hb_time_uptime_us() - start;
+    if (step == 0 && dt >= 400000) {
+        jack_event(0x60003, 2);
+        ++step;
+    } else if (step == 1 && dt >= 900000) {
+        jack_event(0x60003, 1);
+        ++step;
+    } else if (step == 2 && dt >= 1900000) {
+        jack_event(0x60002, 1);
+        ++step;
+    }
+}
+#else
 static void jack_test(const hb_audio_state_t *a)
 {
     static unsigned stage;
@@ -37,3 +58,4 @@ static void jack_test(const hb_audio_state_t *a)
         stage++;
     }
 }
+#endif

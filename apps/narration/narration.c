@@ -6,7 +6,7 @@
 #include "hb_raw_surface.h"
 #include "hb_sdk.h"
 
-#ifdef HB_JACK_GUEST
+#if defined(HB_JACK_GUEST) || defined(HB_JACK_AWAY)
 #include "../../tests/platform/jack_guest.h"
 #endif
 
@@ -29,6 +29,12 @@ void hb_raw_init(int w, int h)
     (void)w;
     (void)h;
     last_second = -1;
+#ifdef HB_JACK_AWAY
+    if (hb_shared->foreground == 0x19e6e9f3u) {
+        jack_event(0x60001, 1);
+        return;
+    }
+#endif
     m.op = HB_BG_STATUS;
     hb_background(&m);
     if (m.owner) {
@@ -67,6 +73,12 @@ void hb_raw_init(int w, int h)
 
 void hb_raw_frame(const hb_spoint_t *p)
 {
+#ifdef HB_JACK_AWAY
+    if (hb_shared->foreground == 0x19e6e9f3u) {
+        jack_away();
+        return;
+    }
+#endif
     m.op = HB_BG_STATUS;
     if (p->down && !down)
         m.op = p->y > 320 ? HB_BG_CLOSE : m.state.playing ? HB_BG_PAUSE : HB_BG_PLAY;

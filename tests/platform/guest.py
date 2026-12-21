@@ -67,9 +67,19 @@ if scenario in ('services', 'readalong', 'background_keys'):
 if scenario in ('resume', 'readalong'):
     (files / 'Library/resumed.hbapp').write_bytes(wrap_slot(
         (ROOT / 'system/resumed/build/resumed.hbapp').read_bytes()))
-if args.audiod or scenario in ('resume', 'services', 'unplug', 'readalong', 'background_keys'):
+if args.audiod or scenario in ('resume', 'services', 'unplug', 'unplug_away', 'readalong', 'background_keys'):
     (files / 'Library/audiod.hbapp').write_bytes(wrap_slot(
         (ROOT / 'system/audiod/build/audiod.hbapp').read_bytes()))
+if scenario == 'unplug_away':
+    # Use the neighboring tile only on this disposable guest disk.
+    from package_app import manifest_for, MANIFEST
+    observer = files / 'Apps/Quiz.nanoapp'
+    payload = (files / 'Apps/ReadAlong.nanoapp/app.hbapp').read_bytes()
+    manifest = observer / 'manifest.napp'
+    updated = manifest_for(manifest.read_bytes()[MANIFEST.size:], payload,
+                           (observer / 'icon.bin').read_bytes())
+    (observer / 'app.hbapp').write_bytes(payload)
+    manifest.write_bytes(updated)
 if args.cold_from:
     copy_marks(args.cold_from, files / 'Data')
     steps = steps[:steps.index(["wait", 6800])] + [
@@ -111,6 +121,27 @@ elif scenario == "chapter":
 elif scenario == "speech":
     from speech_check import check
     check(work)
+elif scenario == "unplug_away":
+    import wave
+    lines = (work / 'trace.txt').read_text().splitlines()
+    def values(tag):
+        return [(int(a, 16), int(b, 16)) for name, a, b in map(str.split, lines) if name == tag]
+    # Earlier launch and owner teardown are checked in the scenario
+    # before Home registration overwrites the 256-entry trace.
+    assert [a for a, _ in values("LAUNCH")][-2:] == [0x19e6e9f3, 0x1fb610f0]
+    assert values("UNLOAD")[-1][0] == 0x1e
+    assert values("ANTENNA") == [(0x60001, 1), (0x60003, 1), (0x60003, 0), (0x60002, 1)]
+    lost, = values("UNPLUG")
+    assert 5400 <= lost[0] <= 7900 and values("RAPAUS") == [(lost[0], 1)]
+    assert values("BGRETURN") == [(lost[0], 0x1fb610f0)]
+    assert values("BGPOS")[-1] == (lost[0], 0)
+    with wave.open(str(work / 'out.wav')) as wav:
+        assert wav.getnframes() > 10 * 44100 and wav.getframerate() == 44100
+        wav.setpos(4 * 44100)
+        assert any(wav.readframes(44100))
+        wav.setpos(8 * 44100)
+        assert not any(wav.readframes(wav.getnframes()))
+    print('background unplug and silent reattachment', lost)
 elif scenario == "unplug":
     lines = (work / 'trace.txt').read_text().splitlines()
     events = [(int(a, 16), int(b, 16)) for tag, a, b in map(str.split, lines) if tag == "ANTENNA"]
