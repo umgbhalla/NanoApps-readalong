@@ -10,7 +10,9 @@ r0011ec verified three launch dumps with only the selected tile darkened.
 Claude requested A2 on the bus after B. [Landscape](landscape.md)
 complete in 86b5dc4, RC5.3, rf4282d and r2f67ef. Use HB_LV_ROTATE
 and preserve the direct portrait guard. No modeled MADCTL rotation.
-Next C stock publication, D background voice and
+C complete. See P6.md, stock item sentinel and stopped transport verified
+in rfcc819. Stock time parameters drive the stock player. No publisher.
+Next D background voice and
 chapter gap, E combined RC6. Check the bus before each. No device work.
 Use build/platform-work/rc6 scripts for private builds. Do not overwrite
 the main reader checkout. Keep the release procedure in RELEASE.md current.
