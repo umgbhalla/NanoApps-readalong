@@ -1,6 +1,12 @@
 # Platform handoff for the next ReadAlong session
 
-## Autonomous platform backlog
+## All six requested items complete
+
+RC5 release e860772 is the latest runtime. See [release](RELEASE.md).
+P6 is a feasibility result. Keep stock Music separate. Use the
+existing P8 controls. No device changes were made. Route physical
+verification through Claude. The checkpoints below the session 3
+section are historical.
 
 Items 1 to 3 completed on RC4.1 as detailed below. Item 4 is complete
 on RC4.2, source 0101dbd. See [release](RELEASE.md) and [wired
@@ -16,9 +22,12 @@ The reader ZIP is a private cdcdeea build plus the published patch.
 Main is changing under Claude and codex. Do not overwrite their work.
 Leave device tests to Claude.
 
-Next is item 6, P6 Now Playing publication feasibility. Use read-only
-transport observations, compare the stock state with the independent
-P8 mixer and keep the queue intact. Check mail and runs before each guest.
+Item 6 completed with probe 729de09. See [P6](P6.md). Host checked
+the 39A10023 navigation predicate. Guest r45907f verified all five
+RC5 files, 561 trace records and eleven stopped stock samples while
+P8 played, paused, resumed, continued at Home and closed. The three
+Home shots matched. No verified queue-preserving external publisher.
+The probe is conditional on HB_NOW_PLAYING_GUEST. No release change.
 
 ## Device session 3 follow-up
 
@@ -151,7 +160,7 @@ Do not suppress volume notifications. They left the stock panel stale.
 The presentation-only experiment is off by default. Keep legacy claim
 2 forwarding holds. The new physical edge sampler needs no claim.
 
-## Pointers and next steps
+## Original pointers, superseded by the six results above
 
 1. Review sdk/hb_fs.c and sdk/hb_sdk.h:193-213 and the current ReadAlong
    save semantics. Define stable book and edition identity before writing

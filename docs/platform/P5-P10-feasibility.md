@@ -1,5 +1,8 @@
 # What to build after background playback
 
+For the later results see [P5 text-only ReadAlong](P5-reader.md)
+and [P6 publication](P6.md). The following estimates predate those tests.
+
 These are estimates of active engineering hours for a first working result.
 They exclude waiting for hardware. The ranking favors a useful ReadAlong
 result that we can check. The addresses below use the same 39A10023 SDRAM
