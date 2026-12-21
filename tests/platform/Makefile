@@ -79,3 +79,9 @@ vocalizer-book: | build
 		test_vocalizer_book.c "$(RA_SOURCE)/app/ra_manifest.c" "$(RA_SOURCE)/app/ra_chapter.c" \
 		"$(RA_SOURCE)/core/readalong.c" "$(RA_SOURCE)/ui/ra_inline_map.c" -o build/vocalizer-book
 	./build/vocalizer-book
+
+.PHONY: home
+test: home
+home: | build
+	$(CC) -std=c11 -Wall -Wextra -Werror -I../../sdk -I../../system/silver_resident test_home.c -o build/home
+	./build/home

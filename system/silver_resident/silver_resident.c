@@ -44,6 +44,7 @@
 #include "hb_keys_dispatch.h"
 #include "services.h"
 #include "audio_power.h"
+#include "home.h"
 #include "hb_nettest.h"
 #include "hb_sysfx.h"
 #include "hb_net.h"
@@ -175,6 +176,7 @@ static const hb_net_api_t *hb_net_get(void)
  * Home controller vtable 0x087cb9dc). Physical Play/Pause releases arrive as
  * the action "HandlePlayPause"; when ReadAlong has claimed the media key we
  * consume it before the stock player/Now Playing navigation can run. */
+#define A_GLOBAL_CNTLR_GET             0x083fb524u
 #define HB_SILVER_GLOBAL_VTABLE         0x087a8f24u
 #define HB_SILVER_GLOBAL_DISPATCH_SLOT  0x190u
 #define HB_SILVER_GLOBAL_DISPATCH_ORIG  0x0823e521u
@@ -807,6 +809,15 @@ static int hb_msg_hook(void *self, void *msg)
          * (No per-tick trace here, it flooded the ring.) */
         ((gfx0_t)(A_VIEW_INVAL | 1u))(self);                /* schedule a redraw   */
         ((timer1_t)(A_TIMER_START | 1u))(TIMER_ADDR);           /* repeat          */
+        /* Call the same stock dispatcher as a real release on the UI
+         * task. It can synchronously hide the view. Do not touch it again. */
+        if (take_home_request(&s_shared, s_cur_app_id)) {
+            void *g = ((getvoid_t)(A_GLOBAL_CNTLR_GET | 1u))();
+            if (g && *(uint32_t *)g == HB_SILVER_GLOBAL_VTABLE) {
+                hb_trace_log("HOMEGO", s_cur_app_id, s_shared.ra_media.seq);
+                ((dispatch_t)HB_SILVER_GLOBAL_DISPATCH_ORIG)(g, "HandleHomeButtonUp", 0);
+            } else hb_trace_log("HOMEBAD", s_cur_app_id, (uintptr_t)g);
+        }
         return 1;
     }
     {
@@ -833,6 +844,7 @@ static void hb_surface_start_timer(void *view)
  * arming flag so the NEXT launch starts a fresh timer. */
 static void hb_surface_stop_timer(void)
 {
+    cancel_home_request(&s_shared);
     if (s_timer_magic == TIMER_MAGIC) {
         ((timer1_t)(A_TIMER_STOP | 1u))(TIMER_ADDR);             /* disarm        */
         ((timer1_t)(A_TIMER_DESTROY | 1u))(TIMER_ADDR);          /* unregister    */
@@ -885,7 +897,6 @@ static void hb_visibility_hook(void *self, int show)
  * timers/messages are untouched. The stock message handler is persisted at a fixed DRAM
  * slot so a resident redeploy reaims safely (a patched slot points into our
  * region; an OS address means the slot is still pristine). */
-#define A_GLOBAL_CNTLR_GET   0x083fb524u  /* the singleton getter */
 static uint8_t  s_rec_timer[128] __attribute__((aligned(8)));  /* OS timer object */
 static uint32_t s_rec_orig_hm;            /* stock global-cntlr message handler */
 #define REC_TIMER_ADDR       ((void *)s_rec_timer)
@@ -1017,6 +1028,7 @@ static void hb_surface_teardown(void)
     if (on_exit) on_exit();
     hb_audio_power_publish(&s_shared.surface_audio_us, 0);
     hb_keys_reset(&s_shared);
+    cancel_home_request(&s_shared);
     /* Sockets belong to the app that opened them; the tethering link itself
      * stays up for the next app. */
     if (s_net_api)
@@ -3080,6 +3092,7 @@ void payload_entry(void *image_base, uint32_t image_span, uint32_t resident_vers
     s_shared.bt.magic = HB_BT_SLOT_MAGIC;
     hb_shared = &s_shared;
     hb_keys_reset(&s_shared);
+    cancel_home_request(&s_shared);
     hb_aap_init();
 
     /* Find the previous boot's ring (DRAM survives a panic reboot) before our
@@ -3142,6 +3155,9 @@ void payload_entry(void *image_base, uint32_t image_span, uint32_t resident_vers
 #endif
     s_shared.platform = HB_PLATFORM;
     s_shared.key_armed = p4 == HB_SILVER_GLOBAL_DISPATCH_ORIG;
+    if (s_shared.key_armed && *(volatile uint32_t *)0x082406d8u == 0xf1ab4604u &&
+        *(volatile uint32_t *)A_GLOBAL_CNTLR_GET == 0x68404801u)
+        s_shared.services |= HB_SERVICE_HOME;
     hb_trace_log("ARMEDGLB", p4, 0);
     hb_install_status_icons();
     hb_install_settings_row();
