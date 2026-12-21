@@ -1,11 +1,17 @@
-# RC4.2 wired pause, background keys and screen-off playback
+# RC5 Vocalizer, background keys and screen-off playback
 
-[Download the P2 + P8 runtime](releases/NanoApps-P2-P8-RC4.2.zip).
+[Download the P2 + P5 + P8 runtime](releases/NanoApps-P2-P5-P8-RC5.zip).
 Use only with an existing NanoApps disk bootstrap on RetailOS 1.1.2
 (39A10023), ABI 2. This is a disk runtime update. It contains no firmware,
 ReadAlong app, books or speech demo. No device was used for this release.
 
-**Pair with a cue-enabled ReadAlong build.** The RC4.1 reference app was
+**For text-only books**, use the separate [Vocalizer reader](releases/ReadAlong-Vocalizer-RC5.zip)
+and the [P5 instructions](P5-reader.md). The app is an isolated build
+on ReadAlong cdcdeea. It predates F10 and F11. Keep it separate from
+current main. Speech is optional and guest-tested only. Leave speechd
+out of physical P2/P8 trials pending review with Claude.
+
+**For recordings**, pair with a cue-enabled ReadAlong build. The RC4.1 reference app was
 `1b3309e` at 1x with a single recording and no figures. A P8 client
 without a cue map can pause and resume at Home. Double and triple are
 consumed without a seek. Local playback stops on Home. RC4.2 allows
@@ -13,20 +19,21 @@ the display to turn off during P8 playback and asks RetailOS to defer
 unforced system sleep. See [power checks](P8.md#screen-off-playback).
 RC4.2 retains a confirmed jack connection across transient read failures
 and reserves worker trace space for pause and error events. See [wired
-pause](unplug.md). Earlier releases are [RC4.1](releases/NanoApps-P2-P8-RC4.1.zip),
+pause](unplug.md). Earlier releases are [RC4.2](releases/NanoApps-P2-P8-RC4.2.zip), [RC4.1](releases/NanoApps-P2-P8-RC4.1.zip),
 [RC4 keys only](releases/NanoApps-P2-P8-RC4.zip)
 and [RC3](releases/NanoApps-P2-P8-RC3.zip).
 
 | File inside the ZIP | Bytes | Role |
 |---|---:|---|
-| Library/resident.hbapp | 60488 | Foreground priority, Home routing and power listener |
+| Library/resident.hbapp | 60752 | Foreground priority, Home routing and power listener |
 | Library/audiod.hbapp | 60068 | Playback, sentence map, wired pause and power updates |
 | Library/positiond.hbapp | 188 | Book position for the current boot |
 | Library/resumed.hbapp | 1168 | Two validated disk checkpoints per recording |
+| Library/speechd.hbapp | 59852 | Optional foreground Vocalizer and PCM queue |
 
-Build source `0101dbd2aee00288d8e366e9dfb35462e7402033`.
-All four HRL1 images have HBVR metadata, version 1797835407
-(`0x6b28ca8f`), firmware `0x00010102` and a checked trailing checksum.
+Build source `1bf32a619639b26fd795faacb3426a3aeabea563`.
+All five HRL1 images have HBVR metadata, version 1797836804
+(`0x6b28d004`), firmware `0x00010102` and a checked trailing checksum.
 Use the wrapped files from the ZIP. The raw make outputs lack the wrapper.
 
 ## Verify on the Mac
@@ -36,16 +43,17 @@ directory. Keep build.json and SHA256SUMS on the Mac.
 
 ```sh
 set -e
-ZIP=docs/platform/releases/NanoApps-P2-P8-RC4.2.zip
-echo "186f9aaa01acdf7bca9c6f9230ce4d5bf49894db60ad262dfeacd63c29a72ff5  $ZIP" | shasum -a 256 -c -
+ZIP=docs/platform/releases/NanoApps-P2-P5-P8-RC5.zip
+echo "758ff800ed7ca61debe316007deb4ba0b902768ec34879d1c4ce07b3b14c5fcf  $ZIP" | shasum -a 256 -c -
+echo "b9d924e8f2fa52f541208f4a12b32395b31576f21cbd26d9f87c9fa194d0b59a  docs/platform/releases/ReadAlong-Vocalizer-RC5.zip" | shasum -a 256 -c -
 mkdir -p build
-STAGE=$(mktemp -d "$PWD/build/rc42-XXXXXX")
+STAGE=$(mktemp -d "$PWD/build/rc5-XXXXXX")
 unzip -q "$ZIP" -d "$STAGE"
 (cd "$STAGE" && shasum -a 256 -c SHA256SUMS)
 printf '%s\n' "$STAGE"
 ```
 
-## Install during the authorized device session
+## P2/P8 only during an authorized device session with Claude
 
 1. Confirm the device, build, disk bootstrap and mounted volume. Do not
    assume a previous mount name or disk number. Stop playback and sync
@@ -55,7 +63,7 @@ printf '%s\n' "$STAGE"
    Record which of the four runtime files existed, their sizes and SHA-256
    values. Compare the backup with the originals. Verify the prior resident
    can be restored before changing anything.
-3. Copy the four verified files to **temporary names** in the volume's
+3. Copy the four verified P2/P8 files (exclude speechd) to **temporary names** in the volume's
    existing Library directory. Do not replace the directory. Compare each
    temporary file with the Mac copy using `cmp`. If any copy fails, leave
    the original names intact. Rename the three services into place first,
@@ -89,7 +97,7 @@ If the device fails to launch, keys leak, audio stalls or any readback
 differs, stop the trial. Remount the verified volume. Stage and compare
 the backed-up files under temporary names. Restore the old resident and
 each prior service before restarting. For a previously absent service,
-remove only the RC4.2 copy after its hash matches the release. Preserve
+remove only the RC5 copy after its hash matches the release. Preserve
 unrelated files and reading progress. Restore the paired app if it changed
 and needs the newer resident. Sync, compare with the backup hashes, eject
 and restart. Check the prior Home screen, app launch and stock controls.
@@ -101,15 +109,15 @@ Clean each target separately before building it. Use the default Makefiles
 with ARM GCC 16.2.0, no experimental HUD flag and no test injections.
 
 ```sh
-for name in silver_resident audiod positiond resumed; do
+for name in silver_resident audiod positiond resumed speechd; do
     nice -n 10 make -j2 -C "system/$name" clean
     nice -n 10 make -j2 -C "system/$name" CHECK_NO_THUMB_FP=1
     slot=$name
     if [ "$name" = silver_resident ]; then slot=resident; fi
     nice -n 10 python3 tools/wrap_resident_slot.py \
-      "system/$name/build/$name.hbapp" "build/rc42-rebuilt/Library/$slot.hbapp" \
-      --version 1797835407
-    cmp "build/rc42-rebuilt/Library/$slot.hbapp" "$STAGE/Library/$slot.hbapp"
+      "system/$name/build/$name.hbapp" "build/rc5-rebuilt/Library/$slot.hbapp" \
+      --version 1797836804
+    cmp "build/rc5-rebuilt/Library/$slot.hbapp" "$STAGE/Library/$slot.hbapp"
 done
 nice -n 10 make -j2 -C tests/platform test
 ```
@@ -117,7 +125,15 @@ nice -n 10 make -j2 -C tests/platform test
 The pinned version above is only for reproducing this source. Use a new
 source timestamp for a later release.
 
-### RC4.2
+### RC5
+
+Build ra18c0f and clean rebuild r9864f8 passed. All five wrapped files
+matched the release byte for byte. The host suite passed 360 audio
+checks and the speech lifecycle and chapter tests passed ASan and UBSan.
+The resident and speechd matched the ZIP in r590934 and r383777.
+See [P5 guest evidence](P5-reader.md#reproduce).
+
+### Earlier RC4.2 evidence
 
 The release contains no tuner stimulus. The guest tests put it only in
 disposable surface builds. The only changed unwrapped service is audiod.

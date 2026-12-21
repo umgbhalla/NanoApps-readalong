@@ -8,12 +8,17 @@ pause](unplug.md). Host 360 audio checks, r7933cf clean reproduction,
 rc43ca2 foreground and raad8d3 background unplug. The physical jack
 still needs Claude. No device installs or flashing.
 
-Next is P5 Vocalizer for text-only ReadAlong, then P6 Now Playing
-publication feasibility. Build the reader in a private archive under
-build/platform-work/p5, never edit another agent's checkout. The older
-chapter demo at a2aa367 has a cold-only receiver and no drain on Home.
-Retain hardware, QEMU and bus restrictions below. Check current mail
-and runs before each guest. Claude and codex share the machine.
+Item 5 is complete on RC5. Service 37d7b58 and 1bf32a6, reader
+integration 7891879. See [P5 reader](P5-reader.md). Calibrated
+r590934 book phase passed all 10 highlights and both chapter PCM
+hash sequences. Controls r383777 passed Home drain and re-entry.
+The reader ZIP is a private cdcdeea build plus the published patch.
+Main is changing under Claude and codex. Do not overwrite their work.
+Leave device tests to Claude.
+
+Next is item 6, P6 Now Playing publication feasibility. Use read-only
+transport observations, compare the stock state with the independent
+P8 mixer and keep the queue intact. Check mail and runs before each guest.
 
 ## Device session 3 follow-up
 
