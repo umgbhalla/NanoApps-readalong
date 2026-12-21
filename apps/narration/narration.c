@@ -10,6 +10,14 @@
 #include "../../tests/platform/jack_guest.h"
 #endif
 
+#ifdef HB_HOME_GUEST
+#include "hb_home.h"
+#include "hb_keys.h"
+static hb_keys_t keys;
+static int leave_on_up;
+static void home_exit(void) { hb_trace_log("HOMEEXIT", hb_shared->foreground, keys.last); }
+#endif
+
 #ifdef HB_NOW_PLAYING_GUEST
 #include "../../tests/platform/now_playing.h"
 #endif
@@ -33,6 +41,10 @@ void hb_raw_init(int w, int h)
     (void)w;
     (void)h;
     last_second = -1;
+#ifdef HB_HOME_GUEST
+    hb_trace_log("HOMEKEY", hb_keys_claim(&keys), hb_shared->ra_media.seq);
+    hb_shared->on_exit = home_exit;
+#endif
 #ifdef HB_JACK_AWAY
     if (hb_shared->foreground == 0x19e6e9f3u) {
         jack_event(0x60001, 1);
@@ -87,6 +99,15 @@ void hb_raw_frame(const hb_spoint_t *p)
     }
 #endif
     m.op = HB_BG_STATUS;
+#ifdef HB_HOME_GUEST
+    if (p->down && !down && p->y < 100) leave_on_up = 1;
+    if (!p->down && down && leave_on_up) {
+        leave_on_up = 0;
+        int first = hb_app_request_home();
+        hb_trace_log("HOMEREQ", first, hb_app_request_home());
+    }
+    if (!leave_on_up)
+#endif
     if (p->down && !down)
         m.op = p->y > 320 ? HB_BG_CLOSE : m.state.playing ? HB_BG_PAUSE : HB_BG_PLAY;
     down = p->down;
