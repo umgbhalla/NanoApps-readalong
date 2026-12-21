@@ -50,3 +50,40 @@ Use the P6 build and guest procedure with HB_HOME_GUEST, home.json and
 the release timestamp. Calibrated replay merges overlapping rings and
 checks their content. The physical button in this test is emulated.
 Hardware checks go through Claude.
+
+## Home pixels before the first draw
+
+**Yes.** On three 39A10023 tile launches the LCD still displayed Home.
+The selected icon was pressed. In the Narration fixture the 6212
+darker pixels were all inside x=132..219, y=164..252. The other
+97468 pixels were identical to the pre-tap screenshot in RGB565.
+The first entry and two relaunches used scanout bases
+0x0bf29380 and 0x0bec3f00. Never hard-code a framebuffer address.
+
+Include hb_home.h and call during lv_app_main or hb_raw_init, before
+the first draw. The destination belongs to the app. Keep it for the
+gesture or discard it on failure. This example reserves 207360 bytes.
+
+```c
+static uint16_t home[HB_LAUNCH_PIXELS];
+int have_home = hb_launch_snapshot(home, HB_LAUNCH_PIXELS);
+```
+
+Use 240 by 432 tightly packed RGB565, native endian, top row first.
+The capacity argument counts pixels. The API returns zero on older
+residents, autolaunch, later frames, short or unaligned buffers,
+an unsupported display configuration or an unstable flip. It reads
+window zero at 0x38900020, validates format 7, bounds and stride 240,
+and retries once on a page flip. Only the caller pays the copy cost.
+A failed copy can leave incomplete pixels. No screenshot is saved by
+the SDK. For a slide, move the app over this background and request
+Home once on release. Stock navigation may add its own animation.
+
+The guest-only build adds HB_SNAPSHOT_GUEST to HB_HOME_GUEST. Run
+snapshot.json with --runtime pointing to the release ZIP. The test
+writes three dumps only on the flagged disposable disk. The host reads
+them via the FAT chains and compares them with independent panel images.
+Host tests also cover every RGB565 value and reject invalid geometry.
+
+The [raw launch dump](launch.rgb565) and [preview](launch.png) are from
+RC5.2 replay r0011ec. All three reads and all Home checks passed.
