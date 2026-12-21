@@ -544,7 +544,7 @@ bool hb_bmp_load_to(const char *path, void *out_pixels,
    the OS orientation. */
 /* Poll once per foreground frame. The change flag is consumed on read.
  * These functions sample gravity and never change the global preference. */
-enum { HB_PORTRAIT = 0, HB_LANDSCAPE_LEFT = 90 };
+enum { HB_PORTRAIT = 0, HB_LANDSCAPE_LEFT = 90, HB_LANDSCAPE_RIGHT = 270 };
 int hb_orientation(void);
 int hb_orientation_changed(void);
 

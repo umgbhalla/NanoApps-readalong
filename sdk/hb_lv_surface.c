@@ -46,6 +46,7 @@ static unsigned int *s_draw;   /* LVGL draw buffer base (GPU pixel buffer pixels
  * rectangle, which the flush already does. The measured full-page refresh of the AirPods page was
  * about 100 ms rendering in place. `hb_lv_first_refresh_us` records the first full refresh for the app to log. */
 #if defined(HB_LV_BACKBUF) || defined(HB_LV_ROTATE)
+static int s_rotation;
 #define HB_BACKBUF_PIXELS (240 * 432)
 static unsigned int s_back[HB_BACKBUF_PIXELS] __attribute__((aligned(32)));
 #endif
@@ -69,7 +70,7 @@ static void flush_cb(lv_display_t *d, const lv_area_t *area, unsigned char *px)
     int x1 = area->x1, y1 = area->y1, x2 = area->x2, y2 = area->y2, x, y, aw = x2 - x1 + 1;
     (void)px;
 #if defined(HB_LV_BACKBUF) || defined(HB_LV_ROTATE)
-    if (fw == 432) hb_landscape_copy(dst, src, x1, y1, x2, y2);
+    if (fw == 432) hb_landscape_copy(dst, src, x1, y1, x2, y2, s_rotation == 270);
     else
 #endif
     for (y = y1; y <= y2; y++) {
@@ -165,8 +166,9 @@ static int   s_fbw, s_fbh;
 int hb_display_set_rotation(int degrees)
 {
 #if (defined(HB_LV_ROTATE) || defined(HB_LV_BACKBUF)) && !defined(HB_LV_COMPOSITOR)
-    if (!s_disp || (degrees != 0 && degrees != 90)) return 0;
-    if (s_fbw != (degrees ? 432 : 240)) {
+    if (!s_disp || (degrees != 0 && degrees != 90 && degrees != 270)) return 0;
+    if (s_rotation != degrees) {
+        s_rotation = degrees;
         s_fbw = degrees ? 432 : 240;
         s_fbh = degrees ? 240 : 432;
 #ifndef HB_LV_BACKBUF
@@ -175,7 +177,8 @@ int hb_display_set_rotation(int degrees)
 #endif
         /* LVGL's angle is the inverse point transform. Its pointer indev
          * applies this once. The panel and stock screens stay portrait. */
-        lv_display_set_rotation(s_disp, degrees ? LV_DISPLAY_ROTATION_270 : LV_DISPLAY_ROTATION_0);
+        lv_display_set_rotation(s_disp, degrees == 90 ? LV_DISPLAY_ROTATION_270 :
+                                degrees == 270 ? LV_DISPLAY_ROTATION_90 : LV_DISPLAY_ROTATION_0);
     }
     return 1;
 #else
@@ -225,7 +228,7 @@ void hb_lv_present565(const void *pic, int stride, int pic_h, int sy)
             o[2 * x + 1] = 0xff000000u | s_pr[b >> 11] | s_pg[(b >> 5) & 63u] | s_pb5[b & 31u];
         }
     }
-    if (fw == 432) hb_landscape_copy(s_fb, s_draw, 0, 0, fw-1, fh-1);
+    if (fw == 432) hb_landscape_copy(s_fb, s_draw, 0, 0, fw-1, fh-1, s_rotation == 270);
 }
 #endif
 #ifdef HB_LV_COMPOSITOR

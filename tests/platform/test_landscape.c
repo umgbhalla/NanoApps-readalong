@@ -30,11 +30,21 @@ int main(void)
     x=-43000; y=40000;
     for (int i=0;i<5;i++) { now+=100000; assert(!hb_orientation()); }
     for (int i=0;i<240*432;i++) pixels[i] = i;
-    hb_landscape_copy(physical,pixels,0,0,431,239);
+    hb_landscape_copy(physical,pixels,0,0,431,239,0);
     for (int i=0;i<240*432;i++)
         assert(physical[i] == (0xff000000u | ((239-i%240)*432+i/240)));
     pixels[431] = 0x123456;
-    hb_landscape_copy(physical,pixels,431,0,431,0);
+    hb_landscape_copy(physical,pixels,431,0,431,0,0);
     assert(physical[240*432-1] == 0xff123456);
+    x = 65536; y = 0;
+    for (int i=0;i<3;i++) { now+=100000; hb_orientation(); }
+    assert(hb_orientation()==270 && hb_orientation_changed());
+    pixels[431] = 431;
+    hb_landscape_copy(physical,pixels,0,0,431,239,1);
+    for (int i=0;i<240*432;i++)
+        assert(physical[i] == (0xff000000u | (i%240*432 + 431-i/240)));
+    pixels[431] = 0x123456;
+    hb_landscape_copy(physical,pixels,431,0,431,0,1);
+    assert(physical[0] == 0xff123456 && physical[1] == (0xff000000u | 863));
     puts("PASS debounce, timer wrap, invalid, diagonal, full transpose and dirty corner");
 }

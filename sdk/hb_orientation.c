@@ -75,6 +75,7 @@ int hb_orientation(void)
         int x = a[0], y = a[1] < 0 ? -a[1] : a[1];
         int ax = x < 0 ? -x : x;
         if (x <= -26214 && ax > y + 9830) vote = HB_LANDSCAPE_LEFT;
+        if (x >= 26214 && ax > y + 9830) vote = HB_LANDSCAPE_RIGHT;
         if (y >= 26214 && y > ax + 9830) vote = HB_PORTRAIT;
     }
     if (vote != candidate || now - last > 150000u) {
