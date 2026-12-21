@@ -4,9 +4,28 @@
 #include "hb_shared.h"
 #include "hba_worker.h"
 #include "hba_output.h"
+#if defined(HBA_DAEMON) || defined(HBA_REFILL_HOST)
+#include "hba_media.h"
+#endif
 #include "../hb_jack.h"
 #include <stddef.h>
 #include <string.h>
+
+#ifdef HBA_DAEMON
+#include "../hb_audio_power.h"
+static uint32_t *power_stamp;
+void hba_worker_power_init(hb_shared_t *resident)
+{
+    if (resident->platform == HB_PLATFORM && (resident->services & HB_SERVICE_AUDIO_POWER))
+        power_stamp = &resident->daemon_audio_us;
+}
+static void publish_power(int playing)
+{
+    if (power_stamp) hb_audio_power_publish(power_stamp, playing);
+}
+#else
+#define publish_power(playing) ((void)0)
+#endif
 
 #define STACK_BYTES 65536u
 #define LOG_CAP 32u
@@ -188,6 +207,7 @@ static void *pump(void *arg)
             tick();
             hb_audio_state_t a;
             hba_engine_get_state(&a);
+            publish_power(a.playing);
             sample_heap(a.playing);
             ticks++;
             uint32_t end = hb_time_uptime_us();
@@ -224,13 +244,12 @@ static int control(void)
 static int finish(int result)
 {
     hba_engine_get_state(&last);
+    publish_power(last.playing);
     leave();
     return result;
 }
 
 #if defined(HBA_DAEMON) || defined(HBA_REFILL_HOST)
-#include "hba_media.h"
-
 /* First start strictly after pos. In a gap, back picks the last start.
  * Within a cue, back restarts only after the first two seconds. */
 static int32_t cue_target(unsigned code, const hb_bg_cue_t *c, unsigned n, uint32_t pos)

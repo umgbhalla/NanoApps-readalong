@@ -64,6 +64,7 @@ typedef struct {
 #define HB_SERVICE_AUDIO 1u
 #define HB_SERVICE_HUD_TEST 2u
 #define HB_SERVICE_DIRECTORY 4u
+#define HB_SERVICE_AUDIO_POWER 8u
 struct hb_bg_message;
 #define HB_KEYS_V2 0x52414b32u
 #define HB_KEYS_COUNT 16u
@@ -115,6 +116,8 @@ typedef struct hb_shared {
     int (*background)(struct hb_bg_message *);
     uint32_t hud_owner;
     int (*service)(uint32_t id, void *message, uint32_t bytes);
+    /* Only when HB_SERVICE_AUDIO_POWER is advertised. */
+    uint32_t surface_audio_us, daemon_audio_us;
 } hb_shared_t;
 
 /* Set by the image's entry (resident: its own block; app: the entry argument). */

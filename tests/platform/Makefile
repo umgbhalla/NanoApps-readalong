@@ -58,3 +58,9 @@ chapter: | build
 		-I../../apps/speech_demo -I"$(RA_SOURCE)/core" test_chapter_voice.c \
 		"$(RA_SOURCE)/core/readalong.c" -o build/chapter
 	./build/chapter ../../../ipod-readalong/fixture/dist/the-lantern-keeper/chapters/ch01.txt
+
+.PHONY: power
+test: power
+power: | build
+	$(CC) -std=c11 -Wall -Wextra -Werror -I../../sdk -I../../system/silver_resident test_power.c -o build/power
+	./build/power

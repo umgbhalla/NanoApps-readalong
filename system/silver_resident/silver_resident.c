@@ -43,6 +43,7 @@
 #include "hb_shared.h"
 #include "hb_keys_dispatch.h"
 #include "services.h"
+#include "audio_power.h"
 #include "hb_nettest.h"
 #include "hb_sysfx.h"
 #include "hb_net.h"
@@ -1013,6 +1014,7 @@ static void hb_surface_teardown(void)
     s_shared.on_exit = 0;
     s_shared.hud_owner = 0;
     if (on_exit) on_exit();
+    hb_audio_power_publish(&s_shared.surface_audio_us, 0);
     hb_keys_reset(&s_shared);
     /* Sockets belong to the app that opened them; the tethering link itself
      * stays up for the next app. */
@@ -1495,6 +1497,7 @@ static void hb_app_launch(void *self, const hb_app_launch_t *L)
             s_app_fail_mask &= ~(1u << slot);
         hb_boot_report(BOOT_REPORT_FAILMASK_OFFSET, s_app_fail_mask);
         s_cur_exec_load_state = (uint8_t)load_state;
+        audio_power_register();
     }
 
     if (L->app_kind == HB_APP_KIND_GL_SURFACE) {

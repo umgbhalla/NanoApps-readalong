@@ -103,6 +103,9 @@ const hb_bg_api_t *payload_entry(hb_shared_t *resident)
 {
     if (!resident || resident->magic != HB_SHARED_MAGIC ||
         resident->version != HB_SHARED_VERSION) return 0;
+#ifdef HBA_DAEMON
+    hba_worker_power_init(resident);
+#endif
     private_state.trace = resident->trace;
     hb_shared = &private_state;
     return &api;
