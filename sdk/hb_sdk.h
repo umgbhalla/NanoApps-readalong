@@ -542,6 +542,12 @@ bool hb_bmp_load_to(const char *path, void *out_pixels,
    directly to MIPI see the raw 240x432 framebuffer regardless of
    rotation — transform coordinates yourself if you want to follow
    the OS orientation. */
+/* Poll once per foreground frame. The change flag is consumed on read.
+ * These functions sample gravity and never change the global preference. */
+enum { HB_PORTRAIT = 0, HB_LANDSCAPE_LEFT = 90 };
+int hb_orientation(void);
+int hb_orientation_changed(void);
+
 int32_t hb_orientation_get(void);              /* 0/90/180/270 */
 void    hb_orientation_set(int32_t degrees);   /* writes + applies */
 void    hb_orientation_apply_from_accel(void); /* trigger auto-rotate */

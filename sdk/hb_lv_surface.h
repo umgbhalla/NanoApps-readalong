@@ -20,6 +20,12 @@
  * etc. The runtime has already done lv_init() + created the display + indev. */
 void lv_app_main(void);
 
+/* HB_LV_ROTATE or HB_LV_BACKBUF. Use HB_PORTRAIT or HB_LANDSCAPE_LEFT between
+ * frames. LVGL pointer events follow rotation. Returns zero if unsupported. */
+int hb_display_set_rotation(int degrees);
+/* For apps reading the native mailbox instead of the LVGL indev. */
+void hb_display_map_touch(int *x, int *y);
+
 /* Optional: register a callback the runtime invokes once per frame, before
  * lv_timer_handler (e.g. a game's logic/physics tick). Pass 0 to clear. */
 void hb_lv_set_frame_cb(void (*cb)(void));

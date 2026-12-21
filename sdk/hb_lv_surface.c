@@ -7,6 +7,7 @@
  */
 #include "lvgl/lvgl.h"
 #include "hb_lv_surface.h"
+#include "hb_landscape.h"
 #include "hb_surface_input.h"
 #include "hb_shared.h"
 #ifdef HB_LV_COMPOSITOR
@@ -44,14 +45,14 @@ static unsigned int *s_draw;   /* LVGL draw buffer base (GPU pixel buffer pixels
  * access, on ordinary heap memory they hit the cache. The cost moves to one write-only copy per dirty
  * rectangle, which the flush already does. The measured full-page refresh of the AirPods page was
  * about 100 ms rendering in place. `hb_lv_first_refresh_us` records the first full refresh for the app to log. */
-#ifdef HB_LV_BACKBUF
+#if defined(HB_LV_BACKBUF) || defined(HB_LV_ROTATE)
 #define HB_BACKBUF_PIXELS (240 * 432)
 static unsigned int s_back[HB_BACKBUF_PIXELS] __attribute__((aligned(32)));
 #endif
 unsigned int hb_lv_first_refresh_us;
 
 /* ---- flush (DIRECT mode) ---- */
-#ifdef HB_LV_BACKBUF
+#if defined(HB_LV_BACKBUF) || defined(HB_LV_ROTATE)
 /* Passive counters the app may log: time spent copying dirty rectangles out to the display, and how many
  * pixels that was (so the trace can tell rendering from copying). Two timer reads per flush. */
 unsigned int hb_lv_flush_us, hb_lv_flush_px, hb_lv_flush_n;
@@ -59,7 +60,7 @@ unsigned int hb_lv_flush_us, hb_lv_flush_px, hb_lv_flush_n;
 
 static void flush_cb(lv_display_t *d, const lv_area_t *area, unsigned char *px)
 {
-#ifdef HB_LV_BACKBUF
+#if defined(HB_LV_BACKBUF) || defined(HB_LV_ROTATE)
     unsigned int t0 = HWTIMER_CNTL;
 #endif
     unsigned int *src = s_draw;
@@ -67,12 +68,16 @@ static void flush_cb(lv_display_t *d, const lv_area_t *area, unsigned char *px)
     int fw = lv_display_get_horizontal_resolution(d);
     int x1 = area->x1, y1 = area->y1, x2 = area->x2, y2 = area->y2, x, y, aw = x2 - x1 + 1;
     (void)px;
+#if defined(HB_LV_BACKBUF) || defined(HB_LV_ROTATE)
+    if (fw == 432) hb_landscape_copy(dst, src, x1, y1, x2, y2);
+    else
+#endif
     for (y = y1; y <= y2; y++) {
         unsigned int *s = src + y * fw + x1;
         unsigned int *o = dst + y * fw + x1;
         for (x = 0; x < aw; x++) o[x] = s[x] | 0xff000000u;
     }
-#ifdef HB_LV_BACKBUF
+#if defined(HB_LV_BACKBUF) || defined(HB_LV_ROTATE)
     hb_lv_flush_us += HWTIMER_CNTL - t0;
     hb_lv_flush_px += (unsigned int)(aw * (y2 - y1 + 1));
     hb_lv_flush_n++;
@@ -157,6 +162,37 @@ void lv_surface_frame(void)
 static void *s_fb;
 static int   s_fbw, s_fbh;
 
+int hb_display_set_rotation(int degrees)
+{
+#if (defined(HB_LV_ROTATE) || defined(HB_LV_BACKBUF)) && !defined(HB_LV_COMPOSITOR)
+    if (!s_disp || (degrees != 0 && degrees != 90)) return 0;
+    if (s_fbw != (degrees ? 432 : 240)) {
+        s_fbw = degrees ? 432 : 240;
+        s_fbh = degrees ? 240 : 432;
+#ifndef HB_LV_BACKBUF
+        s_draw = degrees ? s_back : s_fb;
+        lv_display_set_buffers(s_disp, s_draw, NULL, sizeof s_back, LV_DISPLAY_RENDER_MODE_DIRECT);
+#endif
+        /* LVGL's angle is the inverse point transform. Its pointer indev
+         * applies this once. The panel and stock screens stay portrait. */
+        lv_display_set_rotation(s_disp, degrees ? LV_DISPLAY_ROTATION_270 : LV_DISPLAY_ROTATION_0);
+    }
+    return 1;
+#else
+    (void)degrees;
+    return 0;
+#endif
+}
+
+void hb_display_map_touch(int *x, int *y)
+{
+    if (!s_disp || !x || !y) return;
+    lv_point_t p = {*x, *y};
+    lv_display_rotate_point(s_disp, &p);
+    *x = p.x;
+    *y = p.y;
+}
+
 #ifdef HB_LV_BACKBUF
 /* hb_lv_present565 (HB_LV_BACKBUF apps): put a window of a ready-made RGB565 picture on the display
  * directly, without LVGL's renderer. `pic` is the picture (row stride `stride` bytes, `pic_h` rows); the
@@ -182,13 +218,14 @@ void hb_lv_present565(const void *pic, int stride, int pic_h, int sy)
     if (sy < 0) return;
     for (y = 0; y < fh; y++) {
         const unsigned int *src = (const unsigned int *)((const unsigned char *)pic + (unsigned)(sy + y) * (unsigned)stride);
-        unsigned int *o = (unsigned int *)s_fb + (unsigned)y * (unsigned)fw;
+        unsigned int *o = (unsigned int *)(fw == 432 ? s_draw : s_fb) + (unsigned)y * (unsigned)fw;
         for (x = 0; x < fw / 2; x++) {
             unsigned int two = src[x], a = two & 0xffffu, b = two >> 16;
             o[2 * x]     = 0xff000000u | s_pr[a >> 11] | s_pg[(a >> 5) & 63u] | s_pb5[a & 31u];
             o[2 * x + 1] = 0xff000000u | s_pr[b >> 11] | s_pg[(b >> 5) & 63u] | s_pb5[b & 31u];
         }
     }
+    if (fw == 432) hb_landscape_copy(s_fb, s_draw, 0, 0, fw-1, fh-1);
 }
 #endif
 #ifdef HB_LV_COMPOSITOR

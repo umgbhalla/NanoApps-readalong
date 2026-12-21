@@ -49,7 +49,7 @@ app, = (work / 'bundle').glob('*.nanoapp')
 opts = argparse.Namespace(kit=ra.KIT, repo=ra.APP, package=None, app=app,
     read_us=250, shift=2, timeout=240,
     qemu=Path(os.environ.get('QEMU_ARM', EMU / 'emulator/vendor/qemu-9.1.2/build/qemu-system-arm')))
-if scenario.startswith('vocalizer') or scenario in ('now_playing', 'home', 'snapshot'):
+if scenario.startswith('vocalizer') or scenario in ('now_playing', 'home', 'snapshot', 'landscape'):
     from readalong_perf import SESSION_1
     opts.fixed, opts.model = True, SESSION_1
     opts.read_us, opts.shift = SESSION_1["read_us"], SESSION_1["shift"]
@@ -110,6 +110,8 @@ if args.cold_from:
         ["wait", 3500], ["assert-trace", "^P8LOAD "], ["shot", "held.png"],
         ["key", "play-pause", 210], ["wait", 3000], ["assert-trace", "^RATICK "]]
     ra.validate(steps)
+if scenario == 'landscape':
+    os.environ.update(NANO7_TILT='0', NANO7_ACCEL_TRACE='1', NANO7_ACCEL='1')
 ra.launch(opts, work, steps)
 if args.cold_from:
     old = (args.cold_from / 'trace.txt').read_text().splitlines()
@@ -226,6 +228,9 @@ elif scenario == "audio_demo":
 elif scenario in ("home", "snapshot"):
     import home_guest
     home_guest.check(work, scenario)
+elif scenario == "landscape":
+    from landscape_check import check
+    check(work)
 elif scenario == "now_playing":
     import now_playing
     now_playing.check(work)

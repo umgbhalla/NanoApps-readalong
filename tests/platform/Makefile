@@ -85,3 +85,9 @@ test: home
 home: | build
 	$(CC) -std=c11 -Wall -Wextra -Werror -I../../sdk -I../../system/silver_resident test_home.c -o build/home
 	./build/home
+
+.PHONY: landscape
+test: landscape
+landscape: | build
+	$(CC) -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -I../../sdk test_landscape.c ../../sdk/hb_orientation.c -o build/landscape
+	./build/landscape

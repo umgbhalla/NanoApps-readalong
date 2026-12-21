@@ -57,3 +57,40 @@ void hb_orientation_apply_from_accel(void)
 {
     apply_rotation_change();
 }
+
+/* App-local, sampled on the UI task. No stock setting writes or callbacks
+ * into app memory from the accelerometer thread. Require stable gravity
+ * across consecutive polls. Flat, diagonal and violent motion cancel a vote. */
+static int orientation, candidate, changed;
+static uint32_t since, last;
+
+int hb_orientation(void)
+{
+    int32_t a[3];
+    hb_accel_read_raw(a);
+    uint32_t now = hb_time_uptime_us();
+    int vote = orientation;
+    if (a[0] >= -81920 && a[0] <= 81920 && a[1] >= -81920 && a[1] <= 81920 &&
+        a[2] >= -81920 && a[2] <= 81920) {
+        int x = a[0], y = a[1] < 0 ? -a[1] : a[1];
+        int ax = x < 0 ? -x : x;
+        if (x <= -26214 && ax > y + 9830) vote = HB_LANDSCAPE_LEFT;
+        if (y >= 26214 && y > ax + 9830) vote = HB_PORTRAIT;
+    }
+    if (vote != candidate || now - last > 150000u) {
+        candidate = vote;
+        since = now;
+    } else if (vote != orientation && now - since >= 200000u) {
+        orientation = vote;
+        changed = 1;
+    }
+    last = now;
+    return orientation;
+}
+
+int hb_orientation_changed(void)
+{
+    int event = changed;
+    changed = 0;
+    return event;
+}
