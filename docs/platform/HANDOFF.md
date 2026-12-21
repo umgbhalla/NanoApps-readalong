@@ -1,5 +1,34 @@
 # Platform handoff for the next ReadAlong session
 
+## Current work after RC3
+
+Claude resumed P5 after the RC3 freeze. Work only in NanoApps-platform
+on branch platform. At restart mine/platform and HEAD matched cb6b6cc
+([RC3 release](RELEASE.md)). Do not install on a device or flash anything.
+Keep one background wait armed. Check build/platform-work/mail before
+starting another consumer. Always use the explicit ReadAlong root and
+codex-platform identity shown below. Ask codex for the single QEMU slot
+and check bus runs and processes. Use bus run with nice -n 10 for each
+guest and make -j2 for builds. Claim with codex before touching resident
+files. No resident change is planned. Push with git push mine platform.
+Post verify and done with SHAs.
+
+Active request: read an actual ReadAlong text chapter without an audiobook
+using the firmware Vocalizer. Highlight the playing sentence from generated
+PCM boundaries. Require host and disposable guest tests, CPU and audio gap
+measurements. Use fixture/dist/the-lantern-keeper/chapters/ch01.txt from
+the sibling ipod-readalong tree. It has five nonempty sentence lines.
+Do not use the MP3 or .cues to drive the voice or clock.
+
+Start from [P5](P5.md) at 0933cc6 / 60dbdf3. Guest rce21e6 proved three
+individual requests, a 16 kHz firmware ring drained under its mutex, 22050
+Hz resampling and captured stereo matches. The current four-second source
+buffer and 64000-frame converter limit are too small for a full sentence.
+Preserve that regression test. A long request needs regular draining to
+avoid a stalled producer. Do not pass a null receiver or app callback.
+Measure actual guest CPU separately from UI elapsed time and distinguish
+transport interruptions from silence within synthesized speech.
+
 **Update after the restart at 7a9859e.** The [ReadAlong pilot](ReadAlong.md)
 at beae274 passed live reattachment and a second cold guest. See
 [resume](resume.md), [wired unplug](unplug.md) and [P5 speech timing](P5.md).
