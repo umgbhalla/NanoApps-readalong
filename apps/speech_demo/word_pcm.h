@@ -7,7 +7,7 @@
 #define SPEECH_RATE 22050u
 static unsigned word_pcm(const int16_t *src, unsigned n, int16_t *dst, unsigned capacity)
 {
-    if (!n || n > 64000) return 0;
+    if (!n || n > 192000) return 0;
     unsigned frames = (n * 441u + 319u) / 320u;
     if (frames > capacity) return 0;
     for (unsigned i = 0; i < frames; ++i) {
