@@ -1,0 +1,423 @@
+diff --git a/app/ra_chapter.c b/app/ra_chapter.c
+index e81b412..70d5ea9 100644
+--- a/app/ra_chapter.c
++++ b/app/ra_chapter.c
+@@ -169,6 +169,16 @@ int chapter_step(chapter_load_t *job, chapter_read_fn read, chapter_pages_fn pag
+         return 0;
+     }
+     case CH_TEXT:
++        if (!*m->cues && !*m->audio_id) {
++            /* Explicit text edition. No fabricated cues or media duration. */
++            memset(ch, 0, sizeof *ch);
++            strcpy(ch->id, m->id);
++            strcpy(ch->title, m->title);
++            if (read(m->text, v->text, sizeof v->text) <= 0) break;
++            job->cursor = v->text;
++            job->phase = CH_SENTENCES;
++            return 0;
++        }
+         if (ra_chapter_init(ch, m->id, m->title, m->audio_id,
+                             m->audio_duration_ms ? m->audio_duration_ms : m->end_ms,
+                             m->start_ms, m->end_ms) < 0 ||
+@@ -190,7 +200,12 @@ int chapter_step(chapter_load_t *job, chapter_read_fn read, chapter_pages_fn pag
+             v->para[i] = (uint8_t)job->paragraph;
+             job->paragraph = 0;
+         }
+-        if (!*job->cursor) job->phase = CH_CUES;
++        if (!*job->cursor) {
++            if (!*m->cues && !*m->audio_id) {
++                if (!ch->sentence_count) break;
++                start_pages(job);
++            } else job->phase = CH_CUES;
++        }
+         return 0;
+     case CH_CUES:
+         if (read(m->cues, job->cues, sizeof job->cues) <= 0) break;
+diff --git a/app/ra_manifest.c b/app/ra_manifest.c
+index e1f23e2..5fed7b5 100644
+--- a/app/ra_manifest.c
++++ b/app/ra_manifest.c
+@@ -355,7 +355,7 @@ static int parse_chapter(jcur_t *c)
+         if (j_take(c, '}')) break;
+         if (!j_take(c, ',')) return 0;
+     }
+-    if (!m.id[0] || !m.text[0] || !m.cues[0]) return 0;
++    if (!m.id[0] || !m.text[0]) return 0;
+     if (!m.title[0]) m.title = m.id;
+     c->pkg->chapters[c->pkg->chapter_count++] = m;
+     return 1;
+@@ -385,6 +385,11 @@ int ra_manifest_parse(package_t *pkg, const char *buf, int len)
+         int ok;
+         if (!strcmp(key, "book")) ok = parse_book(&c);
+         else if (!strcmp(key, "audio")) ok = parse_audio(&c);
++        else if (!strcmp(key, "narration")) {
++            char mode[24];
++            ok = j_string(&c, mode, sizeof mode);
++            if (ok && !strcmp(mode, "vocalizer")) pkg->vocalizer = 1;
++        }
+         else if (!strcmp(key, "chapters")) ok = parse_chapters(&c);
+         else ok = j_skip(&c);
+         if (!ok) return 0;
+@@ -392,6 +397,11 @@ int ra_manifest_parse(package_t *pkg, const char *buf, int len)
+         if (!j_take(&c, ',')) return 0;
+     }
+     for (int i = 0; i < pkg->chapter_count; i++) {
++        const chapter_meta_t *ch = &pkg->chapters[i];
++        if (pkg->vocalizer) {
++            if (pkg->file_count || *ch->cues || *ch->audio_id || ch->start_ms ||
++                ch->end_ms || *ch->figs || ch->inline_count) return 0;
++        } else if (!*ch->cues) return 0;
+         for (int f = 0; f < pkg->file_count; f++) {
+             if (!strcmp(pkg->files[f].id, pkg->chapters[i].audio_id)) {
+                 pkg->chapters[i].audio_duration_ms = pkg->files[f].duration_ms;
+diff --git a/app/ra_manifest.h b/app/ra_manifest.h
+index 0cc2246..86ed194 100644
+--- a/app/ra_manifest.h
++++ b/app/ra_manifest.h
+@@ -21,7 +21,7 @@ typedef struct {
+     char title[RA_TITLE_CAP];
+     char author[RA_AUTHOR_CAP];
+     audio_file_t files[RA_MANIFEST_FILES];
+-    int file_count;
++    int file_count, vocalizer;
+     chapter_meta_t chapters[RA_MAX_CHAPTERS];
+     int chapter_count;
+     int too_many_chapters;
+diff --git a/app/readalong.c b/app/readalong.c
+index 9eb28ec..3d1b914 100644
+--- a/app/readalong.c
++++ b/app/readalong.c
+@@ -20,6 +20,7 @@
+ #include "hb_heap.h"
+ #include "ra_chapter.h"
+ #include "ra_manifest.h"
++#include "hb_speech.h"
+ #include "lvgl/lvgl.h"
+ #include <string.h>
+ #include "readalong.h"
+@@ -69,7 +70,7 @@ typedef struct {
+     char rel_dir[48];
+     int chapter_count;
+     int32_t duration_ms;
+-    int has_stream;
++    int has_stream, vocalizer;
+     uint32_t recording;
+     int32_t saved_ms;
+     int progress;          /* 0..1000, -1 = never opened */
+@@ -893,6 +894,7 @@ static int load_position_file_for(const char *want_book, char *chapter_id, int c
+
+ static void save_position_file(const char *reason)
+ {
++    if (s_pkg.vocalizer) return; /* no MP3 time or recording checkpoint */
+     if (!s_ui || s_chapter_index < 0 || s_current_book < 0 || s_current_book >= s_book_count) return;
+     ra_position_t pos;
+     if (ra_state_position(ra_ui_state(s_ui), &pos) < 0) return;
+@@ -1014,6 +1016,7 @@ static void scan_one_book(const char *rel_dir, const char *fallback)
+         return;
+     }
+     be->broken = 0;
++    be->vocalizer = s_pkg.vocalizer;
+     be->recording = ra_recording_id(&s_pkg);
+     int k = 0;
+     for (; s_pkg.book_id[k] && k < (int)sizeof(be->id)-1; k++) be->id[k] = s_pkg.book_id[k];
+@@ -1228,10 +1231,84 @@ static void cb_seek(void *ctx, int32_t target_ms)
+     ra_ui_set_notice(s_ui, "Audio not linked");
+ }
+
++static hb_speech_t speech;
++static int speech_following;
++static void cb_switch_chapter(void *ctx, int index);
++
++static void speech_stop(void)
++{
++    if (speech.state) {
++        hb_speech_t m = {.op = HB_SAY_STOP};
++        hb_speech(&m);
++    }
++    memset(&speech, 0, sizeof speech);
++}
++
++static void speech_show(hb_speech_t *m)
++{
++    int changed = speech.state != m->state || speech.index != m->index;
++    speech = *m;
++    speech.lines = NULL;
++    if (!changed) return;
++    int speaking = m->state == HB_SAY_PLAYING;
++    int preparing = m->state == HB_SAY_PREPARING;
++    int visible = speaking || (m->state == HB_SAY_HELD && m->elapsed_ms);
++    ra_ui_speech(s_ui, visible ? (int)m->index : -1, speaking || preparing,
++                 preparing, m->state == HB_SAY_ENDED);
++    hb_trace_log("P5STATE", m->index, m->state);
++    if (speaking) hb_trace_log("P5MARK", ra_ui_highlighted_sentence(s_ui), ra_ui_state(s_ui)->page);
++    if (m->state == HB_SAY_FAILED) ra_ui_set_notice(s_ui, "Voice unavailable");
++}
++
++static void speech_start(void *ctx, int sentence)
++{
++    (void)ctx;
++    if (!s_view || sentence < 0 || sentence >= s_view->chapter.sentence_count) return;
++    const char *paths[RA_MAX_CHAPTERS];
++    for (int i = 0; i < s_pkg.chapter_count; ++i) paths[i] = s_pkg.chapters[i].text;
++    hb_speech_book_t b = {.voice = {.op = HB_SAY_BOOK, .lines = paths,
++        .count = s_pkg.chapter_count, .index = sentence}, .chapter = s_chapter_index};
++    strcpy(b.book, s_pkg.book_id);
++    if (!hb_speech_book(&b)) {
++        speech_stop();
++        ra_ui_speech(s_ui, -1, 0, 0, 0);
++        ra_ui_set_notice(s_ui, "Voice unavailable");
++        return;
++    }
++    speech_show(&b.voice);
++}
++
++static void speech_poll(void)
++{
++    if (!speech.state || speech.state == HB_SAY_ENDED || speech.state == HB_SAY_FAILED) return;
++    hb_speech_book_t b = {.voice = {.op = HB_SAY_BOOK_STATUS}};
++    if (!hb_speech_book(&b)) return;
++    if (b.chapter != (unsigned)s_chapter_index) {
++        speech_following = 1;
++        cb_switch_chapter(NULL, (int)b.chapter);
++        speech_following = 0;
++        if (b.chapter != (unsigned)s_chapter_index) {
++            speech_stop();
++            ra_ui_set_notice(s_ui, "Could not load chapter");
++            return;
++        }
++        speech.state = HB_SAY_IDLE; /* force repaint even for equal sentence indices */
++    }
++    speech_show(&b.voice);
++}
++
+ static void cb_set_playing(void *ctx, int playing)
+ {
+     (void)ctx;
+     s_key_nav.batch.count = 0;
++    if (s_pkg.vocalizer) {
++        if (playing && speech.state != HB_SAY_HELD) speech_start(NULL, 0);
++        else {
++            hb_speech_t m = {.op = playing ? HB_SAY_RESUME : HB_SAY_PAUSE};
++            if (hb_speech(&m)) speech_show(&m);
++        }
++        return;
++    }
+     hb_trace_log("RAPLAY", playing ? 1u : 0u, s_audio_active ? 1u : 0u);
+     if (s_be.mock) {
+         be_set_playing(&s_be, playing);
+@@ -1323,6 +1400,7 @@ static void cb_switch_chapter(void *ctx, int index)
+         ra_playback_state(&after);
+         playing = after.playing;
+     }
++    if (s_pkg.vocalizer && !speech_following) speech_stop();
+     use_prepared_chapter();
+     open_ui_for_chapter(index, start_ms, playing, 1);
+     save_position_file("chapter_change");
+@@ -1468,6 +1546,19 @@ static void key_frame(void)
+     if (b->lost) hb_trace_log("RAKDROP", b->lost, b->last_seq);
+     if (!n) return;
+     uint32_t code = b->codes[n-1];
++    if (s_pkg.vocalizer && s_ui) {
++        b->count = 0;
++        if (code == RA_KEY_TOGGLE)
++            cb_set_playing(NULL, speech.state != HB_SAY_PLAYING && speech.state != HB_SAY_PREPARING);
++        else {
++            int target = (int)speech.index;
++            for (unsigned i = 0; i < n; ++i)
++                target += b->codes[i] == RA_KEY_NEXT ? 1 : -1;
++            if (target >= 0 && target < s_view->chapter.sentence_count) speech_start(NULL, target);
++            else ra_ui_set_notice(s_ui, target < 0 ? "First sentence" : "Last sentence");
++        }
++        return;
++    }
+     int playing = s_be.mock ? s_be.playing : a.playing;
+     hb_trace_log("RAPHKAPP", b->last_seq, code == RA_KEY_TOGGLE ? (uint32_t)!playing : code);
+     if (hb_shared->ra_media.claim == 2)
+@@ -1568,6 +1659,7 @@ static void on_frame_work(void)
+         return;
+     }
+     key_frame();
++    if (s_current_book >= 0 && s_pkg.vocalizer) { speech_poll(); return; }
+     book_figures_step();
+
+     if (s_be.mock) {
+@@ -1677,7 +1769,7 @@ static int lib_book_state(void *ctx, int i)
+ static const char *lib_book_meta(void *ctx, int i)
+ {
+     (void)ctx;
+-    (void)i;
++    if (i >= 0 && i < s_book_count && s_books[i].vocalizer) return "Read aloud";
+     return NULL;   /* the widget writes "New", "41%", "Finished" from the state */
+ }
+
+@@ -1955,6 +2047,7 @@ static ra_ui_callbacks_t make_reader_cbs(void)
+ {
+     static ra_ui_callbacks_t cbs;
+     memset(&cbs, 0, sizeof cbs);
++    if (s_pkg.vocalizer) cbs.speak = speech_start;
+     cbs.seek = cb_seek;
+     cbs.set_playing = cb_set_playing;
+     cbs.save_position = cb_save_position;
+@@ -2034,6 +2127,7 @@ static void cb_exit_to_library(void *ctx)
+ {
+     (void)ctx;
+     fig_close_now();
++    speech_stop();
+     if (s_current_book >= 0) save_position_file("library");
+     uint32_t why = 0x10u | (s_audio_active ? 1u : 0u);
+     if (s_audio_active) {
+@@ -2121,7 +2215,11 @@ static void open_book_index(int i, int auto_start)
+     strcpy(saved_ch, "");
+     int32_t saved_ms = 0;
+     int has_saved = load_position_file_for(be->id, saved_ch, sizeof saved_ch, &saved_ms, NULL);
+-    s_be.mock = hb_fs_exists(MOCK_FLAG);
++    hb_speech_book_t live_voice = {.voice = {.op = HB_SAY_ATTACH}};
++    int speaking = s_pkg.vocalizer && hb_speech_book(&live_voice) &&
++                   !strcmp(live_voice.book, s_pkg.book_id) &&
++                   live_voice.chapter < (unsigned)s_pkg.chapter_count;
++    s_be.mock = !s_pkg.vocalizer && hb_fs_exists(MOCK_FLAG);
+     ra_open_source_t source = s_be.mock ? RA_OPEN_LOCAL : ra_playback_lookup(&s_pkg, &saved_ms);
+     if (source == RA_OPEN_BUSY) {
+         if (s_lib) ra_library_set_notice(s_lib, "Background audio in use");
+@@ -2133,7 +2231,8 @@ static void open_book_index(int i, int auto_start)
+     }
+     int from_service = source == RA_OPEN_SAVED || source == RA_OPEN_LIVE;
+     int start = 0;
+-    if (from_service) {
++    if (speaking) start = (int)live_voice.chapter;
++    else if (from_service) {
+         has_saved = 1;
+         start = chapter_at(s_pkg.chapters, s_pkg.chapter_count, 0, saved_ms);
+     } else if (has_saved) {
+@@ -2214,6 +2313,10 @@ static void open_book_index(int i, int auto_start)
+     ra_media_claim(1);   /* the open book owns the media key even if audio failed */
+     if (s_ui) ra_ui_set_mock_badge(s_ui, s_be.mock);
+     open_ui_for_chapter(start, start_pos, playing, 1);
++    if (speaking) {
++        hb_trace_log("P5ATTACH", live_voice.chapter, live_voice.voice.index);
++        speech_show(&live_voice.voice);
++    }
+     if (s_audio_active) {
+         ra_audio_state_t a;
+         memset(&a, 0, sizeof a);
+@@ -2228,7 +2331,7 @@ static void open_book_index(int i, int auto_start)
+     s_last_autosave_ms = s_last_poll_ms;
+     s_was_playing = playing;
+     show_reader();
+-    if (s_audio_active && !from_service && auto_start) cb_set_playing(NULL, 1);
++    if ((s_audio_active || s_pkg.vocalizer) && !from_service && !speaking && auto_start) cb_set_playing(NULL, 1);
+     (void)audio_id_present;
+ }
+
+@@ -2265,6 +2368,19 @@ HB_APP_ENTRY(payload_entry)
+     lv_display_add_event_cb(lv_display_get_default(), measure_display, LV_EVENT_ALL, NULL);
+     hb_lv_set_frame_cb(on_frame);
+     hb_lv_set_post_cb(after_frame);
++    hb_speech_book_t live_voice = {.voice = {.op = HB_SAY_ATTACH}};
++    if (hb_speech_book(&live_voice)) {
++        for (int i = 0; i < s_book_count; ++i) {
++            if (s_books[i].vocalizer && !strcmp(s_books[i].id, live_voice.book)) {
++                s_retry_book = i;
++                return;
++            }
++        }
++        hb_speech_t stop = {.op = HB_SAY_STOP};
++        hb_speech(&stop);
++        ra_library_set_notice(s_lib, "Speaking book unavailable");
++        return;
++    }
+     if (s_reattaching) {
+         int match = -1;
+         for (int i = 0; i < s_book_count; ++i) {
+diff --git a/ui/ra_ui.c b/ui/ra_ui.c
+index c93b0f3..17c29e9 100644
+--- a/ui/ra_ui.c
++++ b/ui/ra_ui.c
+@@ -82,6 +82,7 @@ struct ra_ui {
+     ra_ui_callbacks_t cbs;
+     const ra_palette_t *pal;    /* palette the widgets were painted with */
+     ra_state_t st;
++    int preparing_speech;
+     lv_obj_t *root;
+
+     /* top bar */
+@@ -1942,6 +1943,11 @@ static void refresh_strip(ra_ui_t *ui, int page)
+             clickable = 0;
+             break;
+         default: {
++            if (ui->cbs.speak) {
++                t1 = ui->preparing_speech ? "Preparing voice" :
++                     ui->st.playing ? "Reading aloud" : "Read aloud";
++                break;
++            }
+             t1 = ui->st.playing ? "Playing" : "Paused";
+             int32_t left = ch ? (int32_t)ch->audio_duration_ms - ui->st.media_ms : 0;
+             if(left < 0) left = 0;
+@@ -2268,6 +2274,14 @@ void ra_ui_open_chapter(ra_ui_t *ui, ra_chapter_t *ch,
+     ui->err1[0] = ui->err2[0] = 0;
+     clear_resumed(ui);
+
++    if (ui->cbs.speak) {
++        ra_state_init(&ui->st);
++        ui->st.chapter = ch;
++        ui->st.has_audio = ui->st.audio_ok = ui->st.follow = 1;
++        ui->preparing_speech = 0;
++        ra_ui_refresh(ui);
++        return;
++    }
+     ra_state_open_chapter(&ui->st, ch, opts->media_ms, opts->audio_id, opts->playing, opts->start_following);
+     if(opts->audio_id == NULL) {
+         /* No audio backend linked at all (reader-only): distinct from wrong audio. */
+@@ -2321,6 +2335,18 @@ void ra_ui_set_sleep_test_ms(ra_ui_t *ui, uint32_t ms)
+     if(ui) ui->sleep_test_ms = ms;
+ }
+
++void ra_ui_speech(ra_ui_t *ui, int sentence, int playing, int preparing, int ended)
++{
++    if (!ui || !ui->cbs.speak || !ui->chapter) return;
++    ui->preparing_speech = preparing;
++    ui->st.active_sentence = sentence;
++    ui->st.playing = playing;
++    ui->st.chapter_ended = ended;
++    if (ui->st.follow && sentence >= 0) ra_state_follow_now(&ui->st);
++    sleep_check(ui);
++    ra_ui_refresh(ui);
++}
++
+ uint32_t ra_ui_update(ra_ui_t *ui, const char *audio_id, int32_t media_ms, int playing)
+ {
+     if(ui == NULL) return RA_CHANGE_NONE;
+@@ -2372,6 +2398,11 @@ void ra_ui_on_tap_sentence(ra_ui_t *ui, int sentence)
+ {
+     if(ui == NULL || ui->st.chapter == NULL) return;
+
++    if (ui->cbs.speak) {
++        ui->st.follow = 1;
++        ui->cbs.speak(ui->cbs.ctx, sentence);
++        return;
++    }
+     if(ra_inline_slot(ui->inline_map, sentence) >= 0) return;   /* an image row is not a sentence */
+     int slot = ra_ui_figure_slot(ui, sentence);
+     if(slot >= 0) {
+diff --git a/ui/ra_ui.h b/ui/ra_ui.h
+index a7b42de..959f336 100644
+--- a/ui/ra_ui.h
++++ b/ui/ra_ui.h
+@@ -117,6 +117,7 @@ typedef struct {
+      * state request (ra_state_tap_sentence / ra_state_rewind_15). The host must
+      * seek, read back a fresh snapshot and feed it through ra_ui_update(). */
+     void (*seek)(void *ctx, int32_t target_ms);
++    void (*speak)(void *ctx, int sentence);
+
+     /* Ask the host to pause (0) or resume (1). The host updates the backend
+      * and feeds ra_ui_update() with a fresh snapshot. */
+@@ -281,6 +282,9 @@ void ra_ui_open_chapter(ra_ui_t *ui, ra_chapter_t *ch,
+                         const char *const *texts, const uint8_t *para_start,
+                         const ra_ui_open_opts_t *opts);
+
++/* Text-only mode. No time cues are inferred from the sentence number. */
++void ra_ui_speech(ra_ui_t *ui, int sentence, int playing, int preparing, int ended);
++
+ /* Feed one authoritative snapshot (audio id, media time, playing flag).
+  * Calls ra_state_update() and refreshes widgets. Returns RA_CHANGE_* mask. */
+ uint32_t ra_ui_update(ra_ui_t *ui, const char *audio_id, int32_t media_ms,

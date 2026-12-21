@@ -124,7 +124,8 @@ if args.cold_from:
     print("ReadAlong cold mark", mark, "positions", positions)
 elif scenario.startswith("vocalizer"):
     import vocalizer_guest
-    vocalizer_guest.check(work, scenario == "vocalizer_controls")
+    vocalizer_guest.check(work, controls=scenario == "vocalizer_controls",
+                          away=scenario == "vocalizer_away", keys=scenario == "vocalizer_keys")
 elif scenario == "readalong":
     trace = (work / 'trace.txt').read_text()
     def pairs(name):

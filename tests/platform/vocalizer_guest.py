@@ -7,8 +7,12 @@ from PIL import Image
 from chapter_guest import fingerprint
 
 
-def check(work, controls=False):
-    trace = (work / 'trace.txt').read_text().splitlines()
+def check(work, controls=False, away=False, keys=False):
+    if away or keys:
+        from guest_trace import records
+        trace = records(work)
+    else:
+        trace = (work / 'trace.txt').read_text().splitlines()
     run, = work.glob('nano7-run-*')
 
     def events(name):
@@ -17,6 +21,24 @@ def check(work, controls=False):
     assert not events('SAYFAIL') and not events('BGSTART')
     marks = events('P5MARK')
     starts = events('SAYSTART')
+    if keys:
+        print('Home keys', events('SAYKEY'), 'reattach', events('P5ATTACH'), 'starts', starts)
+        assert [k for k, _ in events('SAYKEY')] == [1, 2, 3, 1]
+        paused, nxt, prev, resumed = [i for _, i in events('SAYKEY')]
+        assert nxt == paused+1 and prev == resumed == paused
+        # The start single belongs to the reader. Every later key is
+        # delivered only to speechd after surface teardown.
+        tags = [row.split()[0] for row in trace]
+        assert len(events('RAPHK')) == 1 and not events('BGKEY')
+        assert tags.index('RAPHK') < tags.index('SAYAWAY') < tags.index('SAYKEY')
+        assert tags.index('P5ATTACH') > max(i for i,t in enumerate(tags) if t == 'SAYKEY')
+        assert len(events('SAYAWAY')) == len(events('P5ATTACH')) == 1
+        assert len(events('LAUNCH')) == 2 and len(events('TTSINIT')) == 1
+        assert events('UNLOAD') and len(starts) >= 2 and events('RALIBX')
+        assert (run / 'away.png').read_bytes() == (run / 'still.png').read_bytes()
+        with (work / 'out.wav.csv').open() as f:
+            assert [r['event'] for r in csv.DictReader(f)][-2:] == ['empty', 'exit']
+        return
     if controls:
         print('states', events('P5STATE'), 'starts', starts, 'drained', events('SAYDRAIN'))
         assert (0, 3) in events('P5STATE')
@@ -33,17 +55,33 @@ def check(work, controls=False):
         return
     expected = list(range(5))*2
     assert [i for i, _ in events('SAYREQ')] == expected
-    assert marks == list(zip(expected, [0, 0, 1, 1, 2, 0, 0, 1, 1, 1])), marks
-    assert starts == [(0, 0), (0, 0)], starts
+    book = bool(events('SAYLOAD'))
+    if away:
+        print('Home', events('SAYAWAY'), 'return', events('P5ATTACH'), marks)
+        assert (run / 'away.png').read_bytes() == (run / 'still.png').read_bytes()
+        assert book and len(events('SAYAWAY')) == len(events('P5ATTACH')) == 1
+        assert events('SAYAWAY')[0][0] == 0 and events('P5ATTACH')[0][0] == 1
+        assert events('UNLOAD') and len(events('LAUNCH')) == 2 and marks[-1] == (4, 1)
+    else:
+        assert marks == list(zip(expected, [0, 0, 1, 1, 2, 0, 0, 1, 1, 1])), marks
+    assert starts == [(0, 0)] * (1 if book else 2), starts
     pcm = events('SAYPCM')
     assert len(pcm) == 10
     sizes = [sum(n for n, _ in pcm[i:i+5]) for i in (0, 5)]
-    assert events('SAYEND') == [(4, n) for n in sizes]
+    if book:
+        assert events('SAYJOIN') == [(1, sizes[0])]
+        assert events('SAYEND') == [(4, sum(sizes))]
+    else:
+        assert events('SAYEND') == [(4, n) for n in sizes]
     with (work / 'out.wav.csv').open() as f:
         rows = [r for r in csv.DictReader(f) if r['event'] not in ('take', 'complete', 'exit')]
-    assert [r['event'] for r in rows] == ['empty', 'gap', 'empty'], rows
-    gap = int(rows[1]['frames'])
-    assert int(rows[0]['frame']) == 2*sizes[0]
+    if book:
+        assert [r['event'] for r in rows] == ['empty'], rows
+        gap = 0
+    else:
+        assert [r['event'] for r in rows] == ['empty', 'gap', 'empty'], rows
+        gap = int(rows[1]['frames'])
+        assert int(rows[0]['frame']) == 2*sizes[0]
     assert int(rows[-1]['frame']) == 2*sum(sizes)+gap
     with wave.open(str(work / 'out.wav')) as f:
         assert f.getnchannels() == 2 and f.getframerate() == 44100
@@ -58,7 +96,8 @@ def check(work, controls=False):
         raw = audio[cursor:cursor+4*size]
         mono = raw[::4]
         assert mono == raw[1::4] == raw[2::4] == raw[3::4]
-        assert max(mono) > 500 and fingerprint(mono[0 if i % 5 else 1764:]) == signature, i
+        fade = 1764 if i == 0 or (not book and i == 5) else 0
+        assert max(mono) > 500 and fingerprint(mono[fade:]) == signature, i
         cursor += 4*size
     assert cursor == len(audio)
     bands = []
@@ -68,6 +107,6 @@ def check(work, controls=False):
             ys = [y for y in range(38, 343) if rgb.getpixel((14, y)) == (74, 94, 116)]
         if ys and (not bands or bands[-1] != (ys[0], ys[-1])):
             bands.append((ys[0], ys[-1]))
-    assert len(bands) >= 8, bands
-    print('10 highlights', marks, 'visible bands', bands, 'PCM frames', sizes,
+    assert away or len(bands) >= 8, bands
+    print('highlights', marks, 'visible bands', bands, 'PCM frames', sizes,
           'chapter break ms', round(gap / 44.1, 1))
