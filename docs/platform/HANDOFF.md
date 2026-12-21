@@ -15,8 +15,10 @@ in rfcc819. Stock time parameters drive the stock player. No publisher.
 D complete. Speech book service 3bc7689, app patch cc99b6f. RC5.4,
 [background speech](P5-background.md). WAVs identical through Home.
 Zero inserted gap, 12-chapter auto-dark rbf5759 passed 197.514 s.
-Next add the mirrored 270 orientation requested by Claude (#5789),
-then E combined RC6. Check the bus before each. No device work.
+A2 follow-up #5789 complete. c7c6b0b adds 270 positive X, both
+transforms and mirrored touch. RC5.5 r4b264b host/ARM, r7c6b10
+and r1400e0 guest. Physical axis sign still needs Claude.
+Next E combined RC6. Check the bus before each run. No device work.
 Use build/platform-work/rc6 scripts for private builds. Do not overwrite
 the main reader checkout. Keep the release procedure in RELEASE.md current.
 

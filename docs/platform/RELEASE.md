@@ -1,6 +1,6 @@
-# RC5.4 ReadAlong platform
+# RC5.5 ReadAlong platform
 
-[Download the P2 + P5 + P8 runtime](releases/NanoApps-RC5.4.zip).
+[Download the P2 + P5 + P8 runtime](releases/NanoApps-RC5.5.zip).
 Use only with an existing NanoApps disk bootstrap on RetailOS 1.1.2
 (39A10023), ABI 2. This is a disk runtime update. It contains no firmware,
 ReadAlong app, books or speech demo. No device was used for this release.
@@ -19,7 +19,8 @@ the display to turn off during P8 playback and asks RetailOS to defer
 unforced system sleep. See [power checks](P8.md#screen-off-playback).
 RC4.2 retains a confirmed jack connection across transient read failures
 and reserves worker trace space for pause and error events. See [wired
-pause](unplug.md). Earlier releases are [NanoApps-RC5.3.zip](releases/NanoApps-RC5.3.zip),
+pause](unplug.md). Earlier releases are [NanoApps-RC5.4.zip](releases/NanoApps-RC5.4.zip),
+[NanoApps-RC5.3.zip](releases/NanoApps-RC5.3.zip),
 [NanoApps-RC5.2.zip](releases/NanoApps-RC5.2.zip),
 [NanoApps-RC5.1.zip](releases/NanoApps-RC5.1.zip),
 [NanoApps-P2-P5-P8-RC5.zip](releases/NanoApps-P2-P5-P8-RC5.zip),
@@ -35,9 +36,9 @@ and [RC3](releases/NanoApps-P2-P8-RC3.zip).
 | Library/resumed.hbapp | 1168 | Two validated disk checkpoints per recording |
 | Library/speechd.hbapp | 62024 | Optional foreground and background Vocalizer |
 
-Build source `3bc7689ab69f2b7e19c9070b4ff877203ff4ef94`.
-All five HRL1 images have HBVR metadata, version 1797840136
-(`0x6b28dd08`), firmware `0x00010102` and a checked trailing checksum.
+Build source `c7c6b0b9f916bea5a5def72c844a28837d98e7cc`.
+All five HRL1 images have HBVR metadata, version 1797840508
+(`0x6b28de7c`), firmware `0x00010102` and a checked trailing checksum.
 Use the wrapped files from the ZIP. The raw make outputs lack the wrapper.
 
 ## Verify on the Mac
@@ -47,8 +48,8 @@ directory. Keep build.json and SHA256SUMS on the Mac.
 
 ```sh
 set -e
-ZIP=docs/platform/releases/NanoApps-RC5.4.zip
-echo "fc4f33d09f00d43e751cca24d9c438ddb036abb39484605c988f56f50d3b9f23  $ZIP" | shasum -a 256 -c -
+ZIP=docs/platform/releases/NanoApps-RC5.5.zip
+echo "7bc364600dad60dea99abe311f8f8a067b7fc43ba496ca384fa21f49901b2845  $ZIP" | shasum -a 256 -c -
 echo "4d58a1442ca1c32af1e41a497ec8f7b0dc0e512e67dd10f250177299be392cc2  docs/platform/releases/ReadAlong-Vocalizer-RC5.4.zip" | shasum -a 256 -c -
 mkdir -p build
 STAGE=$(mktemp -d "$PWD/build/runtime-XXXXXX")
@@ -120,7 +121,7 @@ for name in silver_resident audiod positiond resumed speechd; do
     if [ "$name" = silver_resident ]; then slot=resident; fi
     nice -n 10 python3 tools/wrap_resident_slot.py \
       "system/$name/build/$name.hbapp" "build/runtime-rebuilt/Library/$slot.hbapp" \
-      --version 1797840136
+      --version 1797840508
     cmp "build/runtime-rebuilt/Library/$slot.hbapp" "$STAGE/Library/$slot.hbapp"
 done
 nice -n 10 make -j2 -C tests/platform test
@@ -144,6 +145,10 @@ The [landscape SDK and demo](landscape.md) preserve direct portrait drawing. Hos
 ### RC5.4
 
 The [background speech reader](P5-background.md) prefetches across chapter boundaries. Build r509e09 and exact ZIP keys replay r9c56d6 passed.
+
+### RC5.5
+
+The [landscape demo](landscape.md) supports 90 and 270 degrees. Host/ARM r4b264b and exact release guest r1400e0 passed. Only the app SDK changed. The five services have fresh version and checksum words.
 
 ### RC5
 
