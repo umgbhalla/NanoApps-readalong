@@ -1,32 +1,15 @@
-# RC5.5 ReadAlong platform
+# RC6 ReadAlong platform for session 4
 
-[Download the P2 + P5 + P8 runtime](releases/NanoApps-RC5.5.zip).
-Use only with an existing NanoApps disk bootstrap on RetailOS 1.1.2
-(39A10023), ABI 2. This is a disk runtime update. It contains no firmware,
-ReadAlong app, books or speech demo. No device was used for this release.
+[Download NanoApps-RC6.zip](releases/NanoApps-RC6.zip) and read the
+[install, test and rollback steps](SESSION4.md) before staging. The
+same guide is in the archive. Only Claude handles authorized device
+trials. This disk update requires the existing NanoApps bootstrap on
+RetailOS 1.1.2 (39A10023), ABI 2. It contains no firmware or installer.
 
-**For text-only books**, use the separate [Vocalizer reader](releases/ReadAlong-Vocalizer-RC5.4.zip)
-and the [P5 instructions](P5-background.md). The app is an isolated build
-on ReadAlong cdcdeea. It predates F10 and F11. Keep it separate from
-current main. Speech is optional and guest-tested only. Leave speechd
-out of physical P2/P8 trials pending review with Claude.
-
-**For recordings**, pair with a cue-enabled ReadAlong build. The RC4.1 reference app was
-`1b3309e` at 1x with a single recording and no figures. A P8 client
-without a cue map can pause and resume at Home. Double and triple are
-consumed without a seek. Local playback stops on Home. RC4.2 allows
-the display to turn off during P8 playback and asks RetailOS to defer
-unforced system sleep. See [power checks](P8.md#screen-off-playback).
-RC4.2 retains a confirmed jack connection across transient read failures
-and reserves worker trace space for pause and error events. See [wired
-pause](unplug.md). Earlier releases are [NanoApps-RC5.4.zip](releases/NanoApps-RC5.4.zip),
-[NanoApps-RC5.3.zip](releases/NanoApps-RC5.3.zip),
-[NanoApps-RC5.2.zip](releases/NanoApps-RC5.2.zip),
-[NanoApps-RC5.1.zip](releases/NanoApps-RC5.1.zip),
-[NanoApps-P2-P5-P8-RC5.zip](releases/NanoApps-P2-P5-P8-RC5.zip),
-[RC4.2](releases/NanoApps-P2-P8-RC4.2.zip), [RC4.1](releases/NanoApps-P2-P8-RC4.1.zip),
-[RC4 keys only](releases/NanoApps-P2-P8-RC4.zip)
-and [RC3](releases/NanoApps-P2-P8-RC3.zip).
+**Use the primary reader first.** Copy only the selected Library files
+as described in the guide. The current main reader stays separate.
+The optional Vocalizer build uses the same app identity and predates
+F10 through F13. Keep its app and test data isolated from user progress.
 
 | File inside the ZIP | Bytes | Role |
 |---|---:|---|
@@ -35,100 +18,93 @@ and [RC3](releases/NanoApps-P2-P8-RC3.zip).
 | Library/positiond.hbapp | 188 | Book position for the current boot |
 | Library/resumed.hbapp | 1168 | Two validated disk checkpoints per recording |
 | Library/speechd.hbapp | 62024 | Optional foreground and background Vocalizer |
+| optional/Apps/ReadAlong.nanoapp | 452488 | [Vocalizer reader](P5-background.md) built from cdcdeea plus the RC6 patch |
+| optional/Data/ReadAlong/books/lantern-voice | 1200 | Two text chapters and a manifest, no recording |
+| optional/Apps/Landscape.nanoapp | 259444 | [Orientation and touch demo](landscape.md) |
 
-Build source `c7c6b0b9f916bea5a5def72c844a28837d98e7cc`.
-All five HRL1 images have HBVR metadata, version 1797840508
-(`0x6b28de7c`), firmware `0x00010102` and a checked trailing checksum.
-Use the wrapped files from the ZIP. The raw make outputs lack the wrapper.
+[App-requested Home and the launch snapshot](home.md) require a client
+built with hb_home.h. The recording path uses [P2 keys](P2.md) and
+[P8](P8.md). Use a cue-enabled client for next and previous. Without
+a cue map the daemon consumes both gestures without seeking. Local
+playback stops at Home. See [wired pause](unplug.md) and [durable
+checkpoints](resume.md). [Stock Now Playing](P6.md) has no usable
+external provider on the paths tested. RC6 leaves the stock queue alone.
 
 ## Verify on the Mac
 
-Run in NanoApps-platform. These commands operate only on a fresh local
-directory. Keep build.json and SHA256SUMS on the Mac.
+Run from NanoApps-platform. The ZIP is 550111 bytes. Every file except
+the checksum list itself has a SHA-256 entry.
 
 ```sh
-set -e
-ZIP=docs/platform/releases/NanoApps-RC5.5.zip
-echo "7bc364600dad60dea99abe311f8f8a067b7fc43ba496ca384fa21f49901b2845  $ZIP" | shasum -a 256 -c -
-echo "4d58a1442ca1c32af1e41a497ec8f7b0dc0e512e67dd10f250177299be392cc2  docs/platform/releases/ReadAlong-Vocalizer-RC5.4.zip" | shasum -a 256 -c -
+set -eu
+ZIP=docs/platform/releases/NanoApps-RC6.zip
+echo "687b4594afa3b5ab18425e62bad935d4789873a7ddd7346e4937e53be3113fcf  $ZIP" | shasum -a 256 -c -
 mkdir -p build
-STAGE=$(mktemp -d "$PWD/build/runtime-XXXXXX")
+STAGE=$(mktemp -d "$PWD/build/session4-XXXXXX")
 unzip -q "$ZIP" -d "$STAGE"
 (cd "$STAGE" && shasum -a 256 -c SHA256SUMS)
+cmp "$STAGE/SESSION4.md" docs/platform/SESSION4.md
 printf '%s\n' "$STAGE"
 ```
 
-## P2/P8 only during an authorized device session with Claude
+## Reproduce the release
 
-1. Confirm the device, build, disk bootstrap and mounted volume. Do not
-   assume a previous mount name or disk number. Stop playback and sync
-   activity. If the build differs or the existing resident is missing, stop.
-2. Make a dated backup on the Mac of Library, Apps/ReadAlong.nanoapp and
-   Data/ReadAlong. Include any existing Data/????????.hb0 and .hb1 marks.
-   Record which of the four runtime files existed, their sizes and SHA-256
-   values. Compare the backup with the originals. Verify the prior resident
-   can be restored before changing anything.
-3. Copy the four verified P2/P8 files (exclude speechd) to **temporary names** in the volume's
-   existing Library directory. Do not replace the directory. Compare each
-   temporary file with the Mac copy using `cmp`. If any copy fails, leave
-   the original names intact. Rename the three services into place first,
-   then resident.hbapp last. Keep the backup until the session is accepted.
-4. Run `sync`. Compare all four final files with the Mac copies again.
-   Eject cleanly and restart the nano. The resident and loaded services
-   live for one boot. Returning to Home alone does not reload them.
-   Do not flash firmware or run the full installer.
-
-## Acceptance and rollback
-
-In a G4 book, verify that single toggles play and double goes next.
-Triple goes back or restarts when more than two seconds into a sentence.
-Check RAKEYABI 2, RAKEYEV 1/2/3 and one RAPHK per gesture. Holds,
-volume and Home retain stock behavior with ReadAlong claim 2. At Home,
-repeat the gestures with P8 playing and paused. Confirm one BGKEY/BGRESULT
-pair per action, no Music overlay and live reattachment at the new position.
-Check stock handling after CLOSE.
-With a long recording, leave Home untouched for over three minutes.
-Check that the display goes dark, the audio continues and the position
-advances. Repeat after manual screen-off. Pause and check normal sleep.
-
-With a P8-enabled client, play through Home and Quiz and return to the
-advancing position. At low volume check physical wired removal with the
-screen on, dark and after Home. Verify pause and no playback on reconnect.
-Save while held and restart. Verify the same recording reopens held at
-the saved time. Treat physical routing and power-loss behavior as unverified
-until checked. Only a foreground checkpoint is durable.
-
-If the device fails to launch, keys leak, audio stalls or any readback
-differs, stop the trial. Remount the verified volume. Stage and compare
-the backed-up files under temporary names. Restore the old resident and
-each prior service before restarting. For a previously absent service,
-remove only the release copy after its hash matches the release. Preserve
-unrelated files and reading progress. Restore the paired app if it changed
-and needs the newer resident. Sync, compare with the backup hashes, eject
-and restart. Check the prior Home screen, app launch and stock controls.
-If the volume cannot be mounted, stop and report the failure.
-
-## Build and evidence
-
-Clean each target separately before building it. Use the default Makefiles
-with ARM GCC 16.2.0, no experimental HUD flag and no test injections.
+Source `0415512ac6ae63d7e0dbde0a0007cf28fac67468`, ARM GCC 16.2.0.
+The five HRL1 images carry HBVR version 1797840662 (`0x6b28df16`),
+firmware 0x00010102 and a trailing checksum. Use the wrapped files
+in the ZIP. Run the following after verification in the same shell.
+The packer compares every raw image with RC5.5, validates both archived
+app manifests and builds the text edition from commit cdcdeea in the
+sibling ipod-readalong repository. It reads Git objects only there.
 
 ```sh
 for name in silver_resident audiod positiond resumed speechd; do
     nice -n 10 make -j2 -C "system/$name" clean
     nice -n 10 make -j2 -C "system/$name" CHECK_NO_THUMB_FP=1
-    slot=$name
-    if [ "$name" = silver_resident ]; then slot=resident; fi
-    nice -n 10 python3 tools/wrap_resident_slot.py \
-      "system/$name/build/$name.hbapp" "build/runtime-rebuilt/Library/$slot.hbapp" \
-      --version 1797840508
-    cmp "build/runtime-rebuilt/Library/$slot.hbapp" "$STAGE/Library/$slot.hbapp"
 done
+nice -n 10 python3 tools/package_session4.py 0415512ac6ae63d7e0dbde0a0007cf28fac67468 "$STAGE/rebuilt.zip"
+cmp "$STAGE/rebuilt.zip" "$ZIP"
 nice -n 10 make -j2 -C tests/platform test
 ```
 
-The pinned version above is only for reproducing this source. Use a new
-source timestamp for a later release.
+## RC6 evidence
+
+Build r813102 passed all five ARM gates, 360 audio checks and the
+platform host suite. Clean rebuild rfa526f matched the complete archive
+byte for byte. Local rehearsal rc53092 used a temporary directory with
+RC4.2 files. A truncated stage left originals intact. The five RC6
+files, isolated reader trial and rollback preserved the prior inventory,
+including progress and the absence of speechd. Physical installation,
+rollback, audio routing and sensor sign still require Claude.
+
+Serial guest run rcec436 passed all six replays on the calibrated
+39A10023 model. All five staged slots matched RC6 in each run. Both
+optional apps came from this ZIP and all three text edition files
+matched their staged copies. The Home and P6 probes are guest-only.
+
+| Scenario in tests/platform | Result |
+|---|---|
+| snapshot | Two requested exits and one button exit, clean claims, five matching Home images and P8 reattachment. Three launch dumps differed only on the pressed tile. |
+| landscape | Both transforms landed within one logical pixel of the target. Direct portrait resumed. |
+| now_playing | 572 trace records. The stock item remained invalid through playback, Home and close. |
+| vocalizer_away | Unloaded on the first sentence, reattached in chapter two. |
+| vocalizer_keys | Home delivered single, double, triple and single. Library stopped the mixer. |
+| vocalizer | Ten highlights, 376472 and 349393 mono frames. Zero inserted frames at the join. Foreground and Home WAVs matched byte for byte. |
+
+The longer 197.514-second [screen-off test](P5-background.md) used
+RC5.4. It is separate from the six RC6 replays.
+
+## Release history
+
+Earlier releases are [RC5.5](releases/NanoApps-RC5.5.zip),
+[NanoApps-RC5.4.zip](releases/NanoApps-RC5.4.zip),
+[NanoApps-RC5.3.zip](releases/NanoApps-RC5.3.zip),
+[NanoApps-RC5.2.zip](releases/NanoApps-RC5.2.zip),
+[NanoApps-RC5.1.zip](releases/NanoApps-RC5.1.zip),
+[NanoApps-P2-P5-P8-RC5.zip](releases/NanoApps-P2-P5-P8-RC5.zip),
+[RC4.2](releases/NanoApps-P2-P8-RC4.2.zip), [RC4.1](releases/NanoApps-P2-P8-RC4.1.zip),
+[RC4 keys only](releases/NanoApps-P2-P8-RC4.zip)
+and [RC3](releases/NanoApps-P2-P8-RC3.zip).
 
 ### RC5.1
 

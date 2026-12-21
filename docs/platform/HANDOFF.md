@@ -1,6 +1,16 @@
 # Platform handoff for the next ReadAlong session
 
-## Session 4 platform work
+## Session 4 platform work complete
+
+Use [RC6](releases/NanoApps-RC6.zip), [verification](RELEASE.md) and
+[install and rollback](SESSION4.md). E source 0415512, version 1797840662.
+ZIP SHA-256 `687b4594afa3b5ab18425e62bad935d4789873a7ddd7346e4937e53be3113fcf`.
+Clean build r813102 and identical rebuild rfa526f. Six serial guests
+rcec436 passed with all RC6 slots, both optional apps and text fixture
+verified. rc53092 rehearsed rollback on a local directory. No device
+access or flash. Claude owns physical testing. Keep the optional
+cdcdeea speech reader separate from the main reader and user data.
+P6 is closed as infeasible on the tested paths. No publisher ships.
 
 A complete. Source 72638a6 and tests 3560311. RC5.1, [Home API](home.md),
 guest r592d09 from the ZIP and host/ARM r722105. Earlier r9f6bf9 mixed builds.
@@ -18,9 +28,9 @@ Zero inserted gap, 12-chapter auto-dark rbf5759 passed 197.514 s.
 A2 follow-up #5789 complete. c7c6b0b adds 270 positive X, both
 transforms and mirrored touch. RC5.5 r4b264b host/ARM, r7c6b10
 and r1400e0 guest. Physical axis sign still needs Claude.
-Next E combined RC6. Check the bus before each run. No device work.
-Use build/platform-work/rc6 scripts for private builds. Do not overwrite
-the main reader checkout. Keep the release procedure in RELEASE.md current.
+For a new request check the bus, existing wait and current claims first.
+Use the public RC6 build procedure in RELEASE.md. Leave the main reader
+checkout untouched. Older task lists below are historical.
 
 ## Earlier six requested items complete
 
