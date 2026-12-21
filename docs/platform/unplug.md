@@ -14,7 +14,7 @@ Opt in after OPEN with HB_BG_JACK and ms=1 from the originating app.
 Disable with ms=0. The message size and previous operations are unchanged.
 The SDK player has the same option through hb_audio_pause_on_unplug(1).
 The read-only sampler refuses incompatible objects. The worker requires
-three samples on each side, resets on unknown, and pauses its own playing
+three consecutive valid samples on each side and pauses its own playing
 stream under the engine gate. No UI, storage, Music command or automatic
 restart is involved. Changing streams resets the option. Reconnect alone
 does not play. This is an antenna presence signal, not an active output
@@ -29,3 +29,29 @@ it on hardware. In r5a46ff selector 2 left presence high. Selector 1
 removal triggered one UNPLUG and RAPAUS at 1725 ms, unchanged on replug.
 The host suite covers bounce, unavailable reads and caller ownership.
 Claude still needs to check the physical jack, screen off and after Home.
+
+
+## RC4.2 hardening
+
+An unknown sample resets only the candidate count. A stable connected
+baseline survives the read failure. Three new absent observations are
+still necessary. Repeating an enabled request leaves the baseline intact.
+Disable, CLOSE and replacement OPEN reset the watch. A first opt-in with
+an unavailable tuner still returns zero. The worker records UNPLUG from
+the held clock after pause and releases its power vote on that tick.
+
+The deferred worker log holds 128 ordinary events. After saturation it
+retains the latest RAUND, RAHWERR, RADEC, RAERR, RAEND, RASTOP, RAPAUS
+and UNPLUG, in order. RALOST still counts omitted or replaced records.
+The host test fills the queue with 200 reports, interrupts a disconnect
+with unknown samples and reissues opt-in. It verifies one pause on return,
+no automatic restart and two subsequent debounce cycles.
+
+For the background test build Narration with EXTRA_CFLAGS=-DHB_JACK_AWAY
+in the environment. Package it separately and clean the app build.
+Use tests/platform/unplug_away.json with guest.py. The harness stages
+a second instance under the Quiz tile on the disposable disk. This
+observer sends stock tuner events only after the original surface leaves.
+It makes no service calls. Its selector 2 event leaves the antenna high.
+Selector 1 removes it, then a later event restores it. The test checks
+the held sample on re-entry and the silent WAV tail.

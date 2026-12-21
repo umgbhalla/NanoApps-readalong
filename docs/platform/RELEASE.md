@@ -1,29 +1,32 @@
-# RC4.1 background keys and screen-off playback
+# RC4.2 wired pause, background keys and screen-off playback
 
-[Download the P2 + P8 runtime](releases/NanoApps-P2-P8-RC4.1.zip).
+[Download the P2 + P8 runtime](releases/NanoApps-P2-P8-RC4.2.zip).
 Use only with an existing NanoApps disk bootstrap on RetailOS 1.1.2
 (39A10023), ABI 2. This is a disk runtime update. It contains no firmware,
 ReadAlong app, books or speech demo. No device was used for this release.
 
-**Pair with a cue-enabled ReadAlong build.** The tested app was
+**Pair with a cue-enabled ReadAlong build.** The RC4.1 reference app was
 `1b3309e` at 1x with a single recording and no figures. A P8 client
 without a cue map can pause and resume at Home. Double and triple are
-consumed without a seek. Local playback stops on Home. RC4.1 allows
+consumed without a seek. Local playback stops on Home. RC4.2 allows
 the display to turn off during P8 playback and asks RetailOS to defer
 unforced system sleep. See [power checks](P8.md#screen-off-playback).
-Earlier releases are [RC4 keys only](releases/NanoApps-P2-P8-RC4.zip)
+RC4.2 retains a confirmed jack connection across transient read failures
+and reserves worker trace space for pause and error events. See [wired
+pause](unplug.md). Earlier releases are [RC4.1](releases/NanoApps-P2-P8-RC4.1.zip),
+[RC4 keys only](releases/NanoApps-P2-P8-RC4.zip)
 and [RC3](releases/NanoApps-P2-P8-RC3.zip).
 
 | File inside the ZIP | Bytes | Role |
 |---|---:|---|
 | Library/resident.hbapp | 60488 | Foreground priority, Home routing and power listener |
-| Library/audiod.hbapp | 59788 | Playback, sentence map, wired pause and power updates |
+| Library/audiod.hbapp | 60068 | Playback, sentence map, wired pause and power updates |
 | Library/positiond.hbapp | 188 | Book position for the current boot |
 | Library/resumed.hbapp | 1168 | Two validated disk checkpoints per recording |
 
-Build source `fc0cebe094ee5a506041657dab312944fe5c7e44`.
-All four HRL1 images have HBVR metadata, version 1797833676
-(`0x6b28c3cc`), firmware `0x00010102` and a checked trailing checksum.
+Build source `0101dbd2aee00288d8e366e9dfb35462e7402033`.
+All four HRL1 images have HBVR metadata, version 1797835407
+(`0x6b28ca8f`), firmware `0x00010102` and a checked trailing checksum.
 Use the wrapped files from the ZIP. The raw make outputs lack the wrapper.
 
 ## Verify on the Mac
@@ -33,10 +36,10 @@ directory. Keep build.json and SHA256SUMS on the Mac.
 
 ```sh
 set -e
-ZIP=docs/platform/releases/NanoApps-P2-P8-RC4.1.zip
-echo "8f7e6454fdf66d325d813882efa8025a1062f7950c579d592027e456fb7b42bf  $ZIP" | shasum -a 256 -c -
+ZIP=docs/platform/releases/NanoApps-P2-P8-RC4.2.zip
+echo "186f9aaa01acdf7bca9c6f9230ce4d5bf49894db60ad262dfeacd63c29a72ff5  $ZIP" | shasum -a 256 -c -
 mkdir -p build
-STAGE=$(mktemp -d "$PWD/build/rc41-XXXXXX")
+STAGE=$(mktemp -d "$PWD/build/rc42-XXXXXX")
 unzip -q "$ZIP" -d "$STAGE"
 (cd "$STAGE" && shasum -a 256 -c SHA256SUMS)
 printf '%s\n' "$STAGE"
@@ -86,7 +89,7 @@ If the device fails to launch, keys leak, audio stalls or any readback
 differs, stop the trial. Remount the verified volume. Stage and compare
 the backed-up files under temporary names. Restore the old resident and
 each prior service before restarting. For a previously absent service,
-remove only the RC4.1 copy after its hash matches the release. Preserve
+remove only the RC4.2 copy after its hash matches the release. Preserve
 unrelated files and reading progress. Restore the paired app if it changed
 and needs the newer resident. Sync, compare with the backup hashes, eject
 and restart. Check the prior Home screen, app launch and stock controls.
@@ -104,15 +107,32 @@ for name in silver_resident audiod positiond resumed; do
     slot=$name
     if [ "$name" = silver_resident ]; then slot=resident; fi
     nice -n 10 python3 tools/wrap_resident_slot.py \
-      "system/$name/build/$name.hbapp" "build/rc41-rebuilt/Library/$slot.hbapp" \
-      --version 1797833676
-    cmp "build/rc41-rebuilt/Library/$slot.hbapp" "$STAGE/Library/$slot.hbapp"
+      "system/$name/build/$name.hbapp" "build/rc42-rebuilt/Library/$slot.hbapp" \
+      --version 1797835407
+    cmp "build/rc42-rebuilt/Library/$slot.hbapp" "$STAGE/Library/$slot.hbapp"
 done
 nice -n 10 make -j2 -C tests/platform test
 ```
 
 The pinned version above is only for reproducing this source. Use a new
 source timestamp for a later release.
+
+### RC4.2
+
+The release contains no tuner stimulus. The guest tests put it only in
+disposable surface builds. The only changed unwrapped service is audiod.
+The other three files have new version and checksum words.
+
+Build rf2b207 and clean rebuild r7933cf passed the ARM gate and all
+360 host audio checks. All four wrapped files reproduced byte for byte.
+The resident and audiod matched the ZIP in both guest checks.
+
+| Check | Result |
+|---|---|
+| rc43ca2, foreground phase | Selector 2 ignored. Selector 1 paused at 1694 ms through reconnect. The second phase lost an early launch record to trace wrap. |
+| raad8d3 | Early launch and unload checked before wrap. A second surface sent removal and reconnect with no service poll. Held at 6839 ms after return. The WAV was silent from second 8 through the end. |
+
+### Earlier RC4.1 evidence
 
 | Check | Result |
 |---|---|

@@ -1,5 +1,20 @@
 # Platform handoff for the next ReadAlong session
 
+## Autonomous platform backlog
+
+Items 1 to 3 completed on RC4.1 as detailed below. Item 4 is complete
+on RC4.2, source 0101dbd. See [release](RELEASE.md) and [wired
+pause](unplug.md). Host 360 audio checks, r7933cf clean reproduction,
+rc43ca2 foreground and raad8d3 background unplug. The physical jack
+still needs Claude. No device installs or flashing.
+
+Next is P5 Vocalizer for text-only ReadAlong, then P6 Now Playing
+publication feasibility. Build the reader in a private archive under
+build/platform-work/p5, never edit another agent's checkout. The older
+chapter demo at a2aa367 has a cold-only receiver and no drain on Home.
+Retain hardware, QEMU and bus restrictions below. Check current mail
+and runs before each guest. Claude and codex share the machine.
+
 ## Device session 3 follow-up
 
 Work only on platform in NanoApps-platform. No device install or flash.
@@ -27,7 +42,7 @@ Pinned reader reabc50 reattached at 9613 ms after six Home actions.
 Pinned local r044477 and r8ac923 matched 6978474 frames across wake.
 See [power evidence](P8.md#screen-off-playback) for paused and manual
 screen-off controls. The manual trial lost 88 deferred trace records.
-Retain critical worker counters across long UI absences in a later pass.
+RC4.2 now reserves worker log space for critical events.
 No hardware testing on this branch. Device checks go through Claude.
 Use the current release SHA and pairing notes in RELEASE.md.
 
