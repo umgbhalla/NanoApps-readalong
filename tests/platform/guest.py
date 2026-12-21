@@ -48,7 +48,13 @@ app, = (work / 'bundle').glob('*.nanoapp')
 opts = argparse.Namespace(kit=ra.KIT, repo=ra.APP, package=None, app=app,
     read_us=250, shift=2, timeout=240,
     qemu=Path(os.environ.get('QEMU_ARM', EMU / 'emulator/vendor/qemu-9.1.2/build/qemu-system-arm')))
-if scenario == 'chapter':
+if scenario.startswith('vocalizer'):
+    import chapter_guest
+    from readalong_perf import SESSION_1
+    opts.fixed, opts.model = True, SESSION_1
+    opts.read_us, opts.shift = SESSION_1["read_us"], SESSION_1["shift"]
+    chapter_guest.stage(ra, opts, work, reader=True)
+elif scenario == 'chapter':
     import chapter_guest
     os.environ.update(NANO7_HUD='1', NANO7_HUD_LOG='1')
     chapter_guest.stage(ra, opts, work)
@@ -59,6 +65,9 @@ boot.write_text(boot.read_text().replace("../../emulator/tools/", str(ra.TOOLS) 
 files = work / 'Files'
 (files / 'Library/resident.hbapp').write_bytes(wrap_slot(
     (ROOT / 'system/silver_resident/build/silver_resident.hbapp').read_bytes()))
+if scenario.startswith('vocalizer'):
+    (files / 'Library/speechd.hbapp').write_bytes(wrap_slot(
+        (ROOT / 'system/speechd/build/speechd.hbapp').read_bytes()))
 if scenario in ('speech', 'chapter'):
     (files / 'Data/speech-guest.flag').write_bytes(b'NanoEmu')
 if scenario in ('services', 'readalong', 'background_keys'):
@@ -96,6 +105,9 @@ if args.cold_from:
     assert load == mark and positions[:2] == [(int(mark[0], 16), 0)] * 2
     assert positions[-1][1] == 1 and positions[-1][0] > positions[0][0] + 1000
     print("ReadAlong cold mark", mark, "positions", positions)
+elif scenario.startswith("vocalizer"):
+    import vocalizer_guest
+    vocalizer_guest.check(work, scenario == "vocalizer_controls")
 elif scenario == "readalong":
     trace = (work / 'trace.txt').read_text()
     def pairs(name):

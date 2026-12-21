@@ -4,23 +4,35 @@ import shutil
 import subprocess
 
 
-def stage(ra, opts, work):
+def stage(ra, opts, work, reader=False):
     ra.stage_bootstrap(opts.kit, work)
     scripts = opts.repo / 'emulator-bootstrap'
     subprocess.run(['python3', scripts / 'patch_boot.py', '--kit-boot', opts.kit / 'boot.cjs',
                     '--out', work / 'boot.cjs'], check=True)
     package = work / 'text-only'
     book = 'the-lantern-keeper'
-    (package / 'chapters').mkdir(parents=True)
-    shutil.copyfile(opts.repo / 'fixture/dist' / book / 'chapters/ch01.txt',
-                    package / 'chapters/ch01.txt')
-    (package / 'manifest.json').write_text(json.dumps({'book': {'id': book}}))
+    fixture = opts.repo / 'fixture/dist' / book
+    if reader:
+        from vocalizer_book import build
+        original = json.loads((fixture / 'manifest.json').read_text())
+        book = 'lantern-voice'
+        package = work / book
+        build(package, original['book']['title'], original['book']['author'],
+              [fixture / ch['text'] for ch in original['chapters']])
+    else:
+        (package / 'chapters').mkdir(parents=True)
+        shutil.copyfile(fixture / 'chapters/ch01.txt', package / 'chapters/ch01.txt')
+        (package / 'manifest.json').write_text(json.dumps({'book': {'id': book}}))
     files = work / 'Files'
     subprocess.run(['python3', scripts / 'stage_demo.py', '--base-disk',
                     opts.kit / 'nanoapps-disk/Files', '--app', opts.app, '--package', package,
                     '--out', files, '--no-mock', '--no-autolaunch', '--no-autoopen'], check=True)
     (files / ra.PATH.lstrip('/')).write_bytes(ra.RESERVED)
     staged = files / 'Data/ReadAlong/books' / book
+    if reader:
+        assert sorted(str(p.relative_to(staged)) for p in staged.rglob('*') if p.is_file()) == [
+            'chapters/ch01.txt', 'chapters/ch02.txt', 'manifest.json']
+        return
     assert sorted(str(p.relative_to(staged)) for p in staged.rglob('*') if p.is_file()) == [
         'chapters/ch01.txt', 'manifest.json']
 
