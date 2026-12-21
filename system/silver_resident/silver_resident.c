@@ -2017,8 +2017,10 @@ static int action_hook(void *self, const char *name, void *msg)
 /* Only route claimed media gestures. Leave stock actions untouched. */
 static int ra_global_action_hook(void *self, const char *name, void *msg)
 {
-    if (hb_key_dispatch(&s_shared, s_cur_app_id, name,
-                        (uintptr_t)msg == HB_ACTION_SUPPORTED_SENTINEL)) return 1;
+    int query = (uintptr_t)msg == HB_ACTION_SUPPORTED_SENTINEL;
+    if (hb_key_dispatch(&s_shared, s_cur_app_id, name, query)) return 1;
+    if (name && s_shared.key_armed &&
+        service_media(s_shared.foreground, hb_key_classify(name), query)) return 1;
     return ((dispatch_t)HB_SILVER_GLOBAL_DISPATCH_ORIG)(self, name, msg);
 }
 

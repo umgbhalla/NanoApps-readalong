@@ -43,6 +43,12 @@ void hb_raw_init(int w, int h)
     m.root = "/Data/ReadAlong/books/the-lantern-keeper";
     m.stream = &lantern;
     if (!hb_background(&m)) return;
+    /* Chronological text intervals from the two Lantern chapters. */
+    const hb_bg_cue_t cues[] = {
+        {0,6888}, {7488,11128}, {11728,15396}, {15996,20777}, {21377,25362},
+        {28475,32871}, {33471,38564}, {39164,43543}, {44143,48124}
+    };
+    hb_bg_set_cues(m.track, cues, sizeof cues / sizeof cues[0]);
     m.op = HB_BG_JACK;
     m.ms = 1;
     hb_trace_log("JACKARM", hb_background(&m), 0);

@@ -59,6 +59,7 @@ int main(void)
     r.ms = 8000;
     assert(hb_position(&r) && r.publisher == 82 && r.seq == 2 && loads == 2);
     hb_bg_message_t msg = {.op = HB_BG_STATUS};
+    assert(!service_media(0, HB_KEY_SINGLE, 1) && !service_media(0, HB_KEY_DOUBLE, 0));
     assert(!hb_background_send(&msg) && loads == 2);
     msg.op = HB_BG_OPEN;
     assert(!hb_background_send(&msg) && loads == 3);

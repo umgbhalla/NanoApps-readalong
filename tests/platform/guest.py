@@ -61,13 +61,13 @@ files = work / 'Files'
     (ROOT / 'system/silver_resident/build/silver_resident.hbapp').read_bytes()))
 if scenario in ('speech', 'chapter'):
     (files / 'Data/speech-guest.flag').write_bytes(b'NanoEmu')
-if scenario in ('services', 'readalong'):
+if scenario in ('services', 'readalong', 'background_keys'):
     (files / 'Library/positiond.hbapp').write_bytes(wrap_slot(
         (ROOT / 'system/positiond/build/positiond.hbapp').read_bytes()))
 if scenario in ('resume', 'readalong'):
     (files / 'Library/resumed.hbapp').write_bytes(wrap_slot(
         (ROOT / 'system/resumed/build/resumed.hbapp').read_bytes()))
-if args.audiod or scenario in ('resume', 'services', 'unplug', 'readalong'):
+if args.audiod or scenario in ('resume', 'services', 'unplug', 'readalong', 'background_keys'):
     (files / 'Library/audiod.hbapp').write_bytes(wrap_slot(
         (ROOT / 'system/audiod/build/audiod.hbapp').read_bytes()))
 if args.cold_from:
@@ -165,6 +165,24 @@ elif scenario == "audio_demo":
                 raise RuntimeError(f"PCM chain interruption: {row}")
         else:
             raise RuntimeError("missing six-second PCM drain")
+elif scenario == "background_keys":
+    rows = (work / 'trace.txt').read_text().splitlines()
+    def events(tag):
+        return [(int(a, 16), int(b, 16)) for name, a, b in map(str.split, rows) if name == tag]
+    assert events("BGCUES") == [(1, 9)]
+    assert not events("RAPHK") and not events("BGFAIL") and not events("BGEDGE")
+    keys, results = events("BGKEY"), events("BGRESULT")
+    print("Home keys", keys, "results", results, "return", events("BGRETURN"))
+    assert [code for code, _ in keys] == [1, 2, 3, 1, 2, 3]
+    assert [playing for _, playing in results] == [0, 0, 0, 1, 1, 1]
+    assert 4500 < results[0][0] < 7488 and keys[1][1] == results[0][0]
+    assert results[1:3] == [(7488, 0), (0, 0)] and keys[3][1] == 0
+    assert 0 < keys[4][1] < 6888 and 9488 < keys[5][1] < 11128
+    assert all(7488 <= pos < 7600 for pos, _ in results[4:])
+    assert events("BGRETURN")[0][0] > 8400
+    assert sum(row.startswith("LAUNCH ") for row in rows) == 2
+    run, = work.glob("nano7-run-*")
+    assert (run / "home.png").read_bytes() == (run / "after.png").read_bytes()
 elif scenario == "keys":
     lines = (work / 'trace.txt').read_text().splitlines()
     entries = [(int(a, 16), int(b, 16)) for tag, a, b in map(str.split, lines)

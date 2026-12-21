@@ -40,7 +40,7 @@
 #include "hb_heap.h"
 #include "hb_shared.h"
 #include "hba_engine.h"
-#include "../../sdk/hb_background.h"
+#include "hba_media.h"
 #include "hba_output.h"
 #include "minimp3.h"
 
@@ -1149,6 +1149,27 @@ static void t_background(const pkg_t *pk)
     hb_bg_message_t msg = {.op=HB_BG_OPEN, .stream=&stream, .root=root, .track=123};
     CHECK(!service->send(0, &msg), "reject empty caller");
     CHECK(service->send(10, &msg) && msg.owner == 10 && msg.track == 123, "open");
+    hb_bg_message_t key = {.op=HBA_KEY_ACTION, .ms=HB_KEY_SINGLE};
+    CHECK(!service->send(0, &key), "no key capture before PLAY");
+    hb_bg_cue_t map[] = {{0, 6888}, {7488, 11128}, {11728, 15396}};
+    hb_bg_message_t nav = {.op=HB_BG_CUES, .track=123, .ms=3, .root=(const char *)map};
+    CHECK(!service->send(11, &nav), "only owner can publish");
+    nav.track++;
+    CHECK(!service->send(10, &nav), "reject unrelated track");
+    nav.track--;
+    nav.ms = HB_BG_MAX_CUES + 1;
+    CHECK(!service->send(10, &nav), "reject oversized count before read");
+    nav.ms = 3;
+    CHECK(service->send(10, &nav), "publish cues");
+    uint64_t used = g_heap_used;
+    map[1].start_ms = 6800;
+    CHECK(!service->send(10, &nav) && g_heap_used == used, "reject overlap without leak");
+    map[1].start_ms = map[1].end_ms;
+    CHECK(!service->send(10, &nav), "reject empty cue");
+    map[1].start_ms = 7488;
+    map[2].end_ms = 200000;
+    CHECK(!service->send(10, &nav), "reject past EOF");
+    memset(map, 0, sizeof map);
     memset(root, 0, sizeof root);
     memset(&stream, 0, sizeof stream);
     CHECK(!resident.prepare_unload && !resident.on_exit, "no app lifecycle dependency");
@@ -1188,8 +1209,56 @@ static void t_background(const pkg_t *pk)
         CHECK(service->send(10, &msg) && msg.state.paused && msg.state.pos_ms == held,
               "replug never resumes");
     }
+    key.owner = 10;
+    CHECK(!service->send(0, &key), "foreground owner has priority");
+    key.owner = 11;
+    key.op = HBA_KEY_QUERY;
+    CHECK(service->send(0, &key) && service->send(10, &msg) &&
+          msg.state.paused && msg.state.pos_ms == held, "probe leaves playback alone");
+    key.op = HBA_KEY_ACTION;
+    key.ms = HB_KEY_HOLD;
+    CHECK(!service->send(0, &key), "hold stays stock");
+    key.ms = HB_KEY_DOUBLE;
+    CHECK(!service->send(10, &key), "private action requires resident");
+    static const struct { int from, code, to; } cases[] = {
+        {0,3,0}, {0,2,7488}, {6888,3,0}, {7100,2,7488}, {7488,3,0},
+        {9488,3,0}, {9489,3,7488}, {11128,3,7488}, {11128,2,11728},
+        {11728,2,11728}, {16000,2,16000}, {16000,3,11728}
+    };
+    for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        msg.op = HB_BG_SEEK;
+        msg.ms = cases[i].from;
+        key.ms = cases[i].code;
+        CHECK(service->send(10, &msg) && service->send(0, &key), "owned seek %u", i);
+        msg.op = HB_BG_STATUS;
+        CHECK(service->send(10, &msg) && msg.state.paused &&
+              msg.state.pos_ms == cases[i].to, "held target %u", i);
+    }
+    key.ms = HB_KEY_SINGLE;
+    CHECK(service->send(0, &key) && service->send(10, &msg) && msg.state.playing,
+          "resume via other unclaimed app");
+    /* A paused voice may first drain one 320 ms silent descriptor. */
+    for (int i = 0; i < 25; ++i) {
+        sim_advance(20000);
+        hba_engine_tick();
+    }
+    key.owner = 0;
+    CHECK(service->send(0, &key) && service->send(10, &msg) && msg.state.paused &&
+          msg.state.pos_ms > 11728, "Home pause at %d", msg.state.pos_ms);
+    msg = (hb_bg_message_t){.op=HB_BG_OPEN, .stream=&pk->info, .root=pk->root, .track=456};
+    CHECK(service->send(10, &msg) && !service->send(0, &key), "reopen resets controls");
+    msg.op = HB_BG_PLAY;
+    CHECK(service->send(10, &msg), "restart");
+    key.ms = HB_KEY_DOUBLE;
+    msg.op = HB_BG_STATUS;
+    CHECK(service->send(0, &key) && service->send(10, &msg) &&
+          msg.state.playing && msg.state.pos_ms < 1000, "no stale map, no stock leak");
+    msg.op = HB_BG_SEEK;
+    msg.ms = msg.state.duration_ms;
+    CHECK(service->send(10, &msg) && msg.state.ended && !service->send(0, &key), "EOF frees keys");
     msg.op = HB_BG_CLOSE;
     CHECK(service->send(20, &msg) && !msg.owner && !msg.state.audio_ok, "cross-app close");
+    CHECK(!service->send(0, &key), "close frees keys");
     sim_reset();
     CHECK(!g_heap_used, "daemon stream released");
     hb_shared = &g_shared;

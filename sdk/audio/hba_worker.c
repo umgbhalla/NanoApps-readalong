@@ -228,6 +228,48 @@ static int finish(int result)
     return result;
 }
 
+#if defined(HBA_DAEMON) || defined(HBA_REFILL_HOST)
+#include "hba_media.h"
+
+/* First start strictly after pos. In a gap, back picks the last start.
+ * Within a cue, back restarts only after the first two seconds. */
+static int32_t cue_target(unsigned code, const hb_bg_cue_t *c, unsigned n, uint32_t pos)
+{
+    unsigned lo = 0, hi = n;
+    while (lo < hi) {
+        unsigned mid = lo + (hi - lo) / 2;
+        if (c[mid].start_ms <= pos) lo = mid + 1;
+        else hi = mid;
+    }
+    if (code == HB_KEY_DOUBLE) return lo < n ? (int32_t)c[lo].start_ms : -1;
+    if (lo && pos < c[lo-1].end_ms && pos - c[lo-1].start_ms <= 2000u) --lo;
+    return lo ? (int32_t)c[lo-1].start_ms : -1;
+}
+
+/* Read and act under one gate, including against unplug and EOF. Once
+ * owned, even an edge or failed seek must not fall through to Music. */
+int hba_worker_media(unsigned code, const hb_bg_cue_t *cues, unsigned count)
+{
+    if (!control()) return 0;
+    hb_audio_state_t a;
+    hba_engine_get_state(&a);
+    if (!a.audio_ok || a.ended) return finish(0);
+    hb_trace_log("BGKEY", code, a.pos_ms);
+    int ok = 1;
+    if (code == HB_KEY_SINGLE) {
+        if (a.playing) heap.active = 0;
+        ok = a.playing ? hba_engine_pause() : hba_engine_play();
+    } else {
+        int32_t target = cue_target(code, cues, count, a.pos_ms);
+        if (target >= 0) ok = hba_engine_seek(target);
+        else hb_trace_log("BGEDGE", code, count);
+    }
+    hba_engine_get_state(&a);
+    hb_trace_log(ok ? "BGRESULT" : "BGFAIL", a.pos_ms, a.playing);
+    return finish(1);
+}
+#endif
+
 int hb_audio_pause_on_unplug(int enable)
 {
     if ((enable != 0 && enable != 1) || !control()) return 0;

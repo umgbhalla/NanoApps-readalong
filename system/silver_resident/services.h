@@ -1,6 +1,6 @@
 #ifndef HB_RESIDENT_SERVICES_H
 #define HB_RESIDENT_SERVICES_H
-#include "hb_background.h"
+#include "audio/hba_media.h"
 #include "hb_position.h"
 #include "hb_resume.h"
 
@@ -53,6 +53,21 @@ static int service_dispatch(uint32_t id, void *message, uint32_t bytes)
             hb_trace_log("SVCREADY", id, span);
         }
         return slot->api->send(hb_shared->foreground, message);
+    }
+    return 0;
+}
+
+/* Never load from a capability probe or a key press. The foreground
+ * ring has first refusal. The daemon checks the current owner's identity. */
+static inline int service_media(uint32_t foreground, unsigned code, int query)
+{
+    if (code < HB_KEY_SINGLE || code > HB_KEY_TRIPLE) return 0;
+    for (unsigned i = 0; i < sizeof directory / sizeof directory[0]; ++i) {
+        const service_slot_t *slot = &directory[i];
+        if (slot->id != HB_BG_MAGIC || !slot->api) continue;
+        hb_bg_message_t key = {.op = query ? HBA_KEY_QUERY : HBA_KEY_ACTION,
+                               .owner = foreground, .ms = (int32_t)code};
+        return slot->api->send(0, &key);
     }
     return 0;
 }
