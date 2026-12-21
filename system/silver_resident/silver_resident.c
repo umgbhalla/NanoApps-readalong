@@ -745,6 +745,7 @@ static void    *s_surface_arena;
 static void    *s_pending_free_aux;
 #define ADDR_OP_DELETE  0x0842d86cu   /* the OS heap free entry */
 typedef void (*opdelete_t)(void *);
+static int s_tile_launch;
 static uint32_t s_cur_app_id;       /* app whose binary is currently in the slot */
 static uint16_t s_cur_app_kind = HB_APP_KIND_CUSTOM_SCREEN;
 static uint8_t  s_cur_exec_load_state; /* 1 = newly loaded, 2 = retained/reused */
@@ -1067,8 +1068,10 @@ static int hb_run_surface_blob(void)
     if (!s_fb || !s_surface_code || !s_surface_reloc_entry)
         return 0;
     hb_trace_log("SURFRELO", (uint32_t)(uintptr_t)s_surface_reloc_entry, s_surface_code_len);
+    if (s_tile_launch) s_shared.services |= HB_SERVICE_LAUNCH;
     s_surface_frame = (surface_frame_t)(uintptr_t)
         ((hb_surface_entry_t)s_surface_reloc_entry)(0, s_fb, FB_W, FB_H, &s_shared);
+    s_shared.services &= ~HB_SERVICE_LAUNCH;
     hb_trace_log("SURFRUN ", (uint32_t)(uintptr_t)s_surface_frame, 0);
     if (s_surface_frame) {
         hb_boot_report(BOOT_REPORT_LAUNCH_OFFSET, 1);
@@ -1475,7 +1478,7 @@ static void hb_unload_other_apps(int keep)
 
 /* Launch app record `L` from the home controller `self` (UI task). */
 __attribute__((used, noinline))
-static void hb_app_launch(void *self, const hb_app_launch_t *L)
+static void hb_app_launch(void *self, const hb_app_launch_t *L, int from_tile)
 {
     int slot = (int)(L - g_launch);
     int load_state = 0;
@@ -1488,6 +1491,7 @@ static void hb_app_launch(void *self, const hb_app_launch_t *L)
         return; /* Never free audio-owned memory; a later tap retries the launch. */
     }
     s_shared.prepare_unload = 0;
+    s_tile_launch = from_tile;
     s_cur_app_kind = L->app_kind;     /* selects the injected view (templ_hook) */
     hb_surface_drain_pending();
     hb_free_app_aux();
@@ -1523,8 +1527,10 @@ static void hb_app_launch(void *self, const hb_app_launch_t *L)
         s_shared.foreground = s_cur_app_id;
         hb_trace_log("GLAPPBIN", s_app_code_len[slot], (uint32_t)L->app_id);
         if (s_app_entry[slot]) {
+            if (s_tile_launch) s_shared.services |= HB_SERVICE_LAUNCH;
             s_gl_frame_fn = (gl_frame_fn_t)(uintptr_t)
                 ((hb_surface_entry_t)s_app_entry[slot])(0, 0, FB_W, FB_H, &s_shared);
+            s_shared.services &= ~HB_SERVICE_LAUNCH;
         }
         hb_trace_log("GLAPPFN ", (uint32_t)(uintptr_t)s_gl_frame_fn, (uint32_t)L->app_id);
         if (s_gl_frame_fn) {
@@ -1786,7 +1792,7 @@ static void hb_try_autolaunch(void *self)
         while (*a && *a == *p) { a++; p++; }
         if (*a == 0 && *p == 0) {
             hb_trace_log("AUTOLN  ", (uint32_t)k, g_launch[k].app_id);
-            hb_app_launch(self, &g_launch[k]);
+            hb_app_launch(self, &g_launch[k], 0);
             return;
         }
     }
@@ -1847,7 +1853,7 @@ static int rawmsg_hook(void *self, void *msg)
             while (*a && *a == *p) { a++; p++; }
             if (*a == 0 && *p == '.') {       /* full sbid matched, then ".clicked" */
                 hb_trace_log("HBTAP   ", (uint32_t)k, g_launch[k].app_id);
-                hb_app_launch(self, &g_launch[k]);
+                hb_app_launch(self, &g_launch[k], 1);
                 break;
             }
         }

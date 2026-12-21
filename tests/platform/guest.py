@@ -92,6 +92,8 @@ else:
             (ROOT / 'system/audiod/build/audiod.hbapp').read_bytes()))
 if scenario in ('speech', 'chapter'):
     (files / 'Data/speech-guest.flag').write_bytes(b'NanoEmu')
+if scenario == 'snapshot':
+    (files / 'Data/snap.flg').write_bytes(b'NanoEmu')
 if scenario == 'unplug_away':
     # Use the neighboring tile only on this disposable guest disk.
     from package_app import manifest_for, MANIFEST

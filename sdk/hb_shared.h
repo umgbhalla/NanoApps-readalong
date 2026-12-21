@@ -66,6 +66,7 @@ typedef struct {
 #define HB_SERVICE_DIRECTORY 4u
 #define HB_SERVICE_AUDIO_POWER 8u
 #define HB_SERVICE_HOME 16u
+#define HB_SERVICE_LAUNCH 32u
 struct hb_bg_message;
 #define HB_KEYS_V2 0x52414b32u
 #define HB_KEYS_COUNT 16u

@@ -40,6 +40,19 @@ void hb_raw_init(int w, int h)
 {
     (void)w;
     (void)h;
+#ifdef HB_SNAPSHOT_GUEST
+    static uint16_t snap[HB_LAUNCH_PIXELS];
+    int captured = hb_launch_snapshot(snap, HB_LAUNCH_PIXELS);
+    volatile uint32_t *lcd = (volatile uint32_t *)0x38900000u;
+    hb_trace_log("SNAPBASE", lcd[9], lcd[8]);
+    hb_trace_log("SNAPSIZE", lcd[12], lcd[10]);
+    if (hb_fs_exists("/Data/snap.flg")) {
+        const char *file = !hb_fs_exists("/Data/snap1.bin") ? "/Data/snap1.bin" :
+                           !hb_fs_exists("/Data/snap2.bin") ? "/Data/snap2.bin" :
+                           "/Data/snap3.bin";
+        hb_trace_log("SNAPDUMP", captured, captured && hb_fs_write(file, snap, sizeof snap));
+    }
+#endif
     last_second = -1;
 #ifdef HB_HOME_GUEST
     hb_trace_log("HOMEKEY", hb_keys_claim(&keys), hb_shared->ra_media.seq);
