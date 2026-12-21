@@ -12,8 +12,11 @@ complete in 86b5dc4, RC5.3, rf4282d and r2f67ef. Use HB_LV_ROTATE
 and preserve the direct portrait guard. No modeled MADCTL rotation.
 C complete. See P6.md, stock item sentinel and stopped transport verified
 in rfcc819. Stock time parameters drive the stock player. No publisher.
-Next D background voice and
-chapter gap, E combined RC6. Check the bus before each. No device work.
+D complete. Speech book service 3bc7689, app patch cc99b6f. RC5.4,
+[background speech](P5-background.md). WAVs identical through Home.
+Zero inserted gap, 12-chapter auto-dark rbf5759 passed 197.514 s.
+Next add the mirrored 270 orientation requested by Claude (#5789),
+then E combined RC6. Check the bus before each. No device work.
 Use build/platform-work/rc6 scripts for private builds. Do not overwrite
 the main reader checkout. Keep the release procedure in RELEASE.md current.
 

@@ -4,7 +4,7 @@ import shutil
 import subprocess
 
 
-def stage(ra, opts, work, reader=False):
+def stage(ra, opts, work, reader=False, repeats=1):
     ra.stage_bootstrap(opts.kit, work)
     scripts = opts.repo / 'emulator-bootstrap'
     subprocess.run(['python3', scripts / 'patch_boot.py', '--kit-boot', opts.kit / 'boot.cjs',
@@ -18,7 +18,7 @@ def stage(ra, opts, work, reader=False):
         book = 'lantern-voice'
         package = work / book
         build(package, original['book']['title'], original['book']['author'],
-              [fixture / ch['text'] for ch in original['chapters']])
+              [fixture / ch['text'] for ch in original['chapters']] * repeats)
     else:
         (package / 'chapters').mkdir(parents=True)
         shutil.copyfile(fixture / 'chapters/ch01.txt', package / 'chapters/ch01.txt')
@@ -31,7 +31,7 @@ def stage(ra, opts, work, reader=False):
     staged = files / 'Data/ReadAlong/books' / book
     if reader:
         assert sorted(str(p.relative_to(staged)) for p in staged.rglob('*') if p.is_file()) == [
-            'chapters/ch01.txt', 'chapters/ch02.txt', 'manifest.json']
+            *(f'chapters/ch{i:02d}.txt' for i in range(1, 2*repeats+1)), 'manifest.json']
         return
     assert sorted(str(p.relative_to(staged)) for p in staged.rglob('*') if p.is_file()) == [
         'chapters/ch01.txt', 'manifest.json']

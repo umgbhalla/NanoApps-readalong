@@ -110,3 +110,24 @@ def check(work, controls=False, away=False, keys=False):
     assert away or len(bands) >= 8, bands
     print('highlights', marks, 'visible bands', bands, 'PCM frames', sizes,
           'chapter break ms', round(gap / 44.1, 1))
+
+
+def dark(work):
+    """Twelve chapters, no wake or surface poll after Home."""
+    run, = work.glob('nano7-run-*')
+    for name in ('dark', 'late'):
+        with Image.open(run / f'{name}.png') as im:
+            assert im.convert('RGB').getbbox() is None, name
+    with (work / 'out.wav.csv').open() as f:
+        edges = [row for row in csv.DictReader(f)
+                 if row['event'] not in ('complete', 'take', 'exit')]
+    assert [r['event'] for r in edges] == ['empty'], edges
+    frames = int(edges[0]['frame'])
+    print('dark speech output frames', frames, 'seconds', frames / 44100)
+    assert frames == 6 * 1451730
+    with wave.open(str(work / 'out.wav')) as f:
+        assert f.getnframes() == frames and f.getnchannels() == 2
+        first = f.readframes(1451730)
+        for _ in range(5):
+            # Exclude the single startup fade in the reference pass.
+            assert f.readframes(1451730)[3528*4:] == first[3528*4:]

@@ -55,7 +55,7 @@ if scenario.startswith('vocalizer') or scenario in ('now_playing', 'home', 'snap
     opts.read_us, opts.shift = SESSION_1["read_us"], SESSION_1["shift"]
 if scenario.startswith('vocalizer'):
     import chapter_guest
-    chapter_guest.stage(ra, opts, work, reader=True)
+    chapter_guest.stage(ra, opts, work, reader=True, repeats=6 if scenario == 'vocalizer_dark' else 1)
 elif scenario == 'chapter':
     import chapter_guest
     os.environ.update(NANO7_HUD='1', NANO7_HUD_LOG='1')
@@ -122,6 +122,9 @@ if args.cold_from:
     assert load == mark and positions[:2] == [(int(mark[0], 16), 0)] * 2
     assert positions[-1][1] == 1 and positions[-1][0] > positions[0][0] + 1000
     print("ReadAlong cold mark", mark, "positions", positions)
+elif scenario == "vocalizer_dark":
+    import vocalizer_guest
+    vocalizer_guest.dark(work)
 elif scenario.startswith("vocalizer"):
     import vocalizer_guest
     vocalizer_guest.check(work, controls=scenario == "vocalizer_controls",
