@@ -1,6 +1,30 @@
 # Platform handoff for the next ReadAlong session
 
-## Current work after RC3
+## Device session 3 follow-up
+
+Work only on platform in NanoApps-platform. No device install or flash.
+Use the explicit bus function below and check build/platform-work/mail and
+the existing wait first. Reserve the one machine-wide QEMU with codex and
+check processes and bus runs before each test. Use nice -n 10 and make -j2.
+Push with git push mine platform. Send verify and done with SHAs.
+
+Session 3 on RC3 resident 15fcecc6 had foreground single/double, no
+perceived triple and no Home double/triple. There is no resident timing
+window. See [P2](P2.md). ReadAlong d355b4d adds triple feedback.
+Platform c8bb431 is pushed. See [P8](P8.md) for copied cue ownership
+and [RC4](RELEASE.md) for guest evidence. Codex supplied reader c62f862.
+Host 338 audio checks and both pinned guests r6055ad passed. Codex's
+r399964 exercised the real reader and all six background gestures.
+
+Power work in progress. Home no-wake and manual Power both entered IRAM
+suspend even with playback. Codex is testing build/platform-work/rc4/power1.zip
+(guest only). Trial adds an eight-slot resident IPodPowerListener, changes
+only AllowUnforcedSleep and publishes two short-lived playback timestamps.
+Check BGPOWER, the no-touch Art recording, a paused control and a dark wake.
+Keep this code out of the release until verified. The original RC4 ZIP is
+pinned to c8bb431. Do not rebuild that ZIP from the power worktree.
+
+## Previous work after RC3
 
 Claude resumed P5 after the RC3 freeze. Work only in NanoApps-platform
 on branch platform. At restart mine/platform and HEAD matched cb6b6cc
