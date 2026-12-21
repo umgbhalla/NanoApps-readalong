@@ -67,6 +67,7 @@ typedef struct {
 #define HB_SERVICE_AUDIO_POWER 8u
 #define HB_SERVICE_HOME 16u
 #define HB_SERVICE_LAUNCH 32u
+#define HB_SERVICE_BOOK 64u
 struct hb_bg_message;
 #define HB_KEYS_V2 0x52414b32u
 #define HB_KEYS_COUNT 16u
@@ -121,6 +122,7 @@ typedef struct hb_shared {
     /* Only when HB_SERVICE_AUDIO_POWER is advertised. */
     uint32_t surface_audio_us, daemon_audio_us;
     uint32_t home_request; /* foreground app ID, only with HB_SERVICE_HOME */
+    uint32_t speech_audio_us; /* only with HB_SERVICE_BOOK */
 } hb_shared_t;
 
 /* Set by the image's entry (resident: its own block; app: the entry argument). */

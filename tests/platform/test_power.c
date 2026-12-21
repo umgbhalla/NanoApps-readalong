@@ -45,5 +45,11 @@ int main(void)
     assert(!allow_unforced_sleep(NULL) && resident.surface_audio_us == now);
     now += 5000000u;
     assert(allow_unforced_sleep(NULL) && !resident.surface_audio_us);
+    hb_audio_power_publish(&resident.speech_audio_us, 1);
+    hb_audio_power_publish(&resident.surface_audio_us, 0);
+    hb_audio_power_publish(&resident.daemon_audio_us, 0);
+    assert(!allow_unforced_sleep(NULL));
+    hb_audio_power_publish(&resident.speech_audio_us, 0);
+    assert(allow_unforced_sleep(NULL));
     puts("PASS power: older resident, independent players, release, expiry, wrap and concurrent refresh");
 }

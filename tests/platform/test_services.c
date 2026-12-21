@@ -35,7 +35,7 @@ static int fake_speech(uint32_t caller, void *msg)
 {
     hb_speech_t *m = msg;
     assert(caller == 82);
-    if (m->op == HB_SAY_STOP) speech_active = 0;
+    if (m->op == HB_SAY_STOP || m->op == HB_SAY_LEAVE) speech_active = 0;
     if (m->op == HB_SAY_START) speech_active = 1;
     m->state = speech_active ? HB_SAY_HELD : HB_SAY_IDLE;
     return 1;

@@ -3155,7 +3155,7 @@ void payload_entry(void *image_base, uint32_t image_span, uint32_t resident_vers
     hb_trace_log("ARMEDCML", p3, 0);
     s_shared.background = hb_background_send;
     s_shared.service = service_dispatch;
-    s_shared.services = HB_SERVICE_AUDIO | HB_SERVICE_DIRECTORY;
+    s_shared.services = HB_SERVICE_AUDIO | HB_SERVICE_DIRECTORY | HB_SERVICE_BOOK;
 #ifdef HB_VOLUME_EXPERIMENT
     install_volume_experiment();
 #endif

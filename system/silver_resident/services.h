@@ -33,8 +33,11 @@ static const hb_service_api_t *loaded_service(uint32_t id)
 static inline void speech_leave(uint32_t caller)
 {
     const hb_service_api_t *api = loaded_service(HB_SPEECH_V1);
-    hb_speech_t stop = {.op = HB_SAY_STOP};
-    if (caller && api) api->send(caller, &stop);
+    hb_speech_t leave = {.op = HB_SAY_LEAVE};
+    if (caller && api && !api->send(caller, &leave)) {
+        leave.op = HB_SAY_STOP; /* old foreground-only speechd */
+        api->send(caller, &leave);
+    }
 }
 
 static int service_dispatch(uint32_t id, void *message, uint32_t bytes)
@@ -44,9 +47,13 @@ static int service_dispatch(uint32_t id, void *message, uint32_t bytes)
     for (unsigned i = 0; i < sizeof directory / sizeof directory[0]; ++i) {
         service_slot_t *slot = &directory[i];
         if (id != slot->id) continue;
-        if (bytes != slot->bytes || slot->blocked) return 0;
+        if (bytes < sizeof(uint32_t) || slot->blocked) return 0;
         uint32_t op = *(const uint32_t *)message;
-        if (id == HB_SPEECH_V1 && op == HB_SAY_START) {
+        int extended = id == HB_SPEECH_V1 && (op == HB_SAY_BOOK ||
+                       op == HB_SAY_BOOK_STATUS || op == HB_SAY_ATTACH);
+        if (bytes != (extended ? sizeof(hb_speech_book_t) : slot->bytes)) return 0;
+        if (id == HB_SPEECH_V1 && op > HB_SAY_ATTACH) return 0;
+        if (id == HB_SPEECH_V1 && (op == HB_SAY_START || op == HB_SAY_BOOK)) {
             const hb_service_api_t *audio = loaded_service(HB_BG_MAGIC);
             hb_bg_message_t status = {.op = HB_BG_STATUS};
             if (audio) {
@@ -61,7 +68,8 @@ static int service_dispatch(uint32_t id, void *message, uint32_t bytes)
                            status.state != HB_SAY_IDLE)) return 0;
         }
         if (!slot->api) {
-            if (op != slot->open_op && !(id == HB_RESUME_V1 && op == HB_RESUME_SAVE))
+            if (op != slot->open_op && !(extended && op == HB_SAY_BOOK) &&
+                !(id == HB_RESUME_V1 && op == HB_RESUME_SAVE))
                 return 0;
             void *arena = 0;
             uint8_t *base = 0;
@@ -93,6 +101,11 @@ static int service_dispatch(uint32_t id, void *message, uint32_t bytes)
 static inline int service_media(uint32_t foreground, unsigned code, int query)
 {
     if (code < HB_KEY_SINGLE || code > HB_KEY_TRIPLE) return 0;
+    const hb_service_api_t *speech = loaded_service(HB_SPEECH_V1);
+    if (speech) {
+        hb_speech_t key = {.op = query ? HB_SAY_KEY_QUERY : HB_SAY_KEY_ACTION, .index = code};
+        if (speech->send(0, &key)) return 1;
+    }
     for (unsigned i = 0; i < sizeof directory / sizeof directory[0]; ++i) {
         const service_slot_t *slot = &directory[i];
         if (slot->id != HB_BG_MAGIC || !slot->api) continue;

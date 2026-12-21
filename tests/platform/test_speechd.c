@@ -27,6 +27,20 @@ static int voice_read(int16_t *dst, unsigned *n, unsigned limit)
 #include "../../system/speechd/speechd.c"
 
 hb_shared_t *hb_shared;
+static const char *chapter_text(const char *path)
+{
+    if (!strcmp(path, "/Data/ReadAlong/books/test/chapters/a.txt")) return "One.\n\nTwo.\r\n";
+    if (!strcmp(path, "/Data/ReadAlong/books/test/chapters/b.txt")) return "Three.\nFour.\n";
+    return "";
+}
+uint32_t hb_fs_size(const char *path) { return (uint32_t)strlen(chapter_text(path)); }
+uint32_t hb_fs_read(const char *path, void *buf, uint32_t cap)
+{
+    assert(cap == hb_fs_size(path));
+    memcpy(buf, chapter_text(path), cap);
+    return cap;
+}
+
 static uint32_t now = 123, free_bytes = 8000000;
 static unsigned played, finished, starts, drains;
 static hba_out_pull_fn render;
@@ -136,6 +150,38 @@ int main(void)
     command(HB_SAY_STOP);
     result = 1;
     assert(!speech_tick() && !pool);
+    sh.services |= HB_SERVICE_BOOK;
+    char file[] = "chapters/b.txt";
+    const char *paths[] = {"chapters/a.txt", file};
+    hb_speech_book_t b = {.voice = {.op=HB_SAY_BOOK, .lines=paths, .count=2}, .book="test"};
+    assert(send(42,&b) && sh.speech_audio_us);
+    file[9] = 'z'; /* app memory is no longer needed */
+    assert(speech_tick() && !strcmp(phrase,"One."));
+    command(HB_SAY_LEAVE);
+    assert(detached && owner && speech_tick() && !strcmp(phrase,"Two."));
+    assert(speech_tick() && book.loaded == 1 && book.playing == 0 && !strcmp(phrase,"Three."));
+    speech_tick();
+    assert(render(buf,882,NULL) == 882);
+    played = 882;
+    speech_tick();
+    assert(book.playing == 1 && current == 0 && !strcmp(phrase,"Four."));
+    b.voice.op = HB_SAY_ATTACH;
+    assert(send(42,&b) && b.chapter == 1 && !detached);
+    command(HB_SAY_LEAVE);
+    hb_speech_t k = {.op=HB_SAY_KEY_ACTION,.index=HB_KEY_SINGLE};
+    assert(send(0,&k) && held && !sh.speech_audio_us);
+    k.index = HB_KEY_DOUBLE;
+    assert(send(0,&k) && held && current == 1);
+    k.index = HB_KEY_TRIPLE;
+    assert(send(0,&k) && current == 0);
+    k.index = HB_KEY_SINGLE;
+    assert(send(0,&k) && !held && sh.speech_audio_us);
+    command(HB_SAY_STOP);
+    speech_tick();
+    assert(!owner && !pool && !sh.speech_audio_us);
+    paths[1] = "chapters/../x.txt";
+    b.voice.op = HB_SAY_BOOK;
+    assert(!send(42,&b) && !pool && !owner);
     char unicode[150];
     memset(unicode, 'a', 143);
     strcpy(unicode+143, "\xc3\xa9!");

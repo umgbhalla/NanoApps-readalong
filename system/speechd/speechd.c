@@ -3,6 +3,8 @@
 #include "hb_speech.h"
 #include "hb_audio_power.h"
 #include "hb_heap.h"
+#include "hb_keys.h"
+#include "hb_jack.h"
 #include "audio/hba_worker.h"
 #include "audio/hba_output.h"
 #include "word_pcm.h"
@@ -31,11 +33,15 @@ typedef struct {
 static hb_shared_t private_state, *host;
 static storage_t *pool;
 static unsigned owner, count, next, offset, current, head, ready;
-static struct { unsigned begin, end, line; } slot[SLOTS];
-/* Absolute chapter frames. Render can be several blocks ahead of sound. */
-static unsigned base, cursor, position, tail, opened;
+static struct { uint64_t begin, end; unsigned line, chapter; } slot[SLOTS];
+/* Absolute book frames. Render can be several blocks ahead of sound. */
+static uint64_t base, cursor, position, tail;
+static unsigned opened, detached;
+static hb_jack_t jack;
 static unsigned active, held, ended, pending, discard, used, failure, init_error;
 static unsigned initialized, since, submitted, elapsed;
+
+#include "book.h"
 
 static int copy_chapter(const hb_speech_t *m)
 {
@@ -71,7 +77,7 @@ static unsigned phrase_bytes(const char *s)
 static void power(void)
 {
     if (owner && (host->services & HB_SERVICE_AUDIO_POWER))
-        hb_audio_power_publish(&host->surface_audio_us,
+        hb_audio_power_publish(book.chapters ? &host->speech_audio_us : &host->surface_audio_us,
                                !held && !ended && !failure);
 }
 
@@ -82,6 +88,7 @@ static void stop(void)
     if (pending) discard = 1;
     held = 1;
     power();
+    book.chapters = book.loaded = book.playing = detached = 0;
     owner = count = next = offset = active = ready = held = ended = failure = elapsed = 0;
     base = cursor = position = tail = head = 0;
 }
@@ -152,6 +159,7 @@ static void receive(void)
     hba_worker_log("SAYPCM", frames, hash);
     slot[filling].begin = tail;
     slot[filling].line = submitted;
+    slot[filling].chapter = book.loaded;
     tail += frames;
     slot[filling].end = tail;
     ++ready;
@@ -183,13 +191,13 @@ static void progress(void)
     if (hba_out_take_starved(&done)) {
         /* The previous live counter can lead the last whole block.
          * A retired phrase has already been released. */
-        position = base + (unsigned)done;
+        position = base + done;
         if (ready && position < slot[head].begin) position = slot[head].begin;
         if (!ready) position = tail;
         hba_out_stop();
         active = 0;
     } else {
-        unsigned played = base + (unsigned)pos.completed_frames + pos.in_block_frames;
+        uint64_t played = base + pos.completed_frames + pos.in_block_frames;
         if (played > position) position = played;
         if (hba_out_finished()) active = 0;
     }
@@ -198,9 +206,50 @@ static void progress(void)
         --ready;
     }
     if (ready) {
+        book.playing = slot[head].chapter;
         current = slot[head].line;
-        elapsed = (position - slot[head].begin) * 1000u / SPEECH_RATE;
+        elapsed = (unsigned)(position - slot[head].begin) * 1000u / SPEECH_RATE;
     }
+}
+
+static void pause_voice(void)
+{
+    if (active) {
+        progress();
+        hba_out_pause();
+        active = 0;
+    }
+    held = 1;
+}
+
+/* Owner-independent keys are internal calls from the resident only.
+ * The foreground key ring gets first refusal. Consume boundary gestures. */
+static int media_key(hb_speech_t *m)
+{
+    if (!owner || !book.chapters || ended || failure) return 0;
+    if (m->op == HB_SAY_KEY_QUERY) return 1;
+    if (m->op != HB_SAY_KEY_ACTION) return 0;
+    unsigned code = m->index;
+    if (code == HB_KEY_SINGLE) {
+        if (held) held = 0;
+        else pause_voice();
+    } else {
+        unsigned target = current;
+        if (code == HB_KEY_DOUBLE) ++target;
+        else if (code == HB_KEY_TRIPLE && elapsed < 2000 && target) --target;
+        if (book.loaded != book.playing && !load_text(book.playing)) {
+            fail(18);
+            return 1;
+        }
+        if (target >= count) target = current;
+        if (opened) hba_out_close();
+        if (pending) discard = 1;
+        active = opened = ready = head = offset = elapsed = 0;
+        cursor = base = tail = position = 0;
+        next = current = target;
+    }
+    hb_trace_log("SAYKEY", code, current);
+    return 1;
 }
 
 /* Under the refill gate. Pausing keeps the held sample and finishes only
@@ -209,7 +258,16 @@ int speech_tick(void)
 {
     if (pending) receive();
     if (!owner) { release_idle(); return pending; }
+    if ((failure || ended) && detached) {
+        stop();
+        release_idle();
+        return pending;
+    }
     if (failure) return pending;
+    if (book.chapters && !held && !ended && hb_jack_lost(&jack, hb_jack_present())) {
+        pause_voice();
+        hba_worker_log("SAYJACK", book.playing, current);
+    }
     if (active) progress();
     if (!held && !active && ready) {
         cursor = base = position;
@@ -218,13 +276,22 @@ int speech_tick(void)
             fail(17);
             return 0;
         }
+        book.playing = slot[head].chapter;
         current = slot[head].line;
-        elapsed = (position - slot[head].begin) * 1000u / SPEECH_RATE;
+        elapsed = (unsigned)(position - slot[head].begin) * 1000u / SPEECH_RATE;
         active = 1;
         hba_worker_log("SAYSTART", current, position);
     }
-    if (!held && ready < SLOTS && !pending && next < count) submit();
-    if (!ended && !active && !pending && !ready && next == count) {
+    if (!held && ready < SLOTS && !pending) {
+        if (next == count && book.loaded + 1 < book.chapters) {
+            /* All earlier text has been synthesized. Queue the next
+             * chapter before the last old PCM leaves the mixer. */
+            hba_worker_log("SAYJOIN", book.loaded + 1, (unsigned)tail);
+            if (!load_text(book.loaded + 1)) { fail(18); return 0; }
+        }
+        if (next < count) submit();
+    }
+    if (!ended && !active && !pending && !ready && next == count && book.loaded + 1 >= book.chapters) {
         ended = 1;
         if (opened) hba_out_close();
         opened = 0;
@@ -246,7 +313,15 @@ static int start(uint32_t caller, hb_speech_t *m)
             pool = hb_os_alloc(sizeof *pool);
         hb_trace_log(pool ? "SAYHEAP" : "SAYNOMEM", largest, available);
     }
-    if (!pool || !copy_chapter(m) || !speech_worker_start()) return 0;
+    if (!pool) return 0;
+    if (m->op == HB_SAY_BOOK) {
+        if (!(host->services & HB_SERVICE_BOOK) || !copy_book((hb_speech_book_t *)m)) return 0;
+        jack = (hb_jack_t){0};
+    } else {
+        if (!copy_chapter(m)) return 0;
+        count = m->count;
+    }
+    if (!speech_worker_start()) return 0;
     if (!initialized) {
         init_error = voice_init();
         if (init_error) { hb_trace_log("SAYINIT", init_error, 0); return 0; }
@@ -254,28 +329,47 @@ static int start(uint32_t caller, hb_speech_t *m)
     }
     owner = caller;
     next = current = m->index;
-    count = m->count;
     return 1;
 }
 
 static int send(uint32_t caller, void *message)
 {
     hb_speech_t *m = message;
-    if (!caller || !m || !speech_lock(m->op == HB_SAY_STATUS)) return 0;
+    if (!m || !speech_lock(m->op == HB_SAY_STATUS || m->op == HB_SAY_BOOK_STATUS)) return 0;
+    if (!caller) {
+        int handled = media_key(m);
+        power();
+        speech_unlock();
+        return handled;
+    }
     int ok = !owner || caller == owner;
     if (ok) switch (m->op) {
-    case HB_SAY_START: ok = start(caller, m); break;
+    case HB_SAY_BOOK:
+    case HB_SAY_START:
+        ok = start(caller, m);
+        if (!ok && !owner) stop();
+        break;
+    case HB_SAY_BOOK_STATUS:
+    case HB_SAY_ATTACH: {
+        hb_speech_book_t *b = (hb_speech_book_t *)m;
+        if ((ok = owner && book.chapters)) {
+            b->chapter = book.playing;
+            strcpy(b->book, book.id);
+            if (m->op == HB_SAY_ATTACH) detached = 0;
+        }
+        break;
+    }
+    case HB_SAY_LEAVE:
+        if (!book.chapters || ended || failure) stop();
+        else {
+            detached = 1;
+            hb_trace_log("SAYAWAY", book.playing, current);
+        }
+        break;
     case HB_SAY_STATUS: break;
     case HB_SAY_PAUSE:
         ok = owner && !ended && !failure;
-        if (ok) {
-            if (active) {
-                progress();
-                hba_out_pause();
-                active = 0;
-            }
-            held = 1;
-        }
+        if (ok) pause_voice();
         break;
     case HB_SAY_RESUME:
         ok = owner && held && !failure;

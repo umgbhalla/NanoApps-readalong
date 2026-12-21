@@ -7,7 +7,8 @@
 static int allow_unforced_sleep(void *self)
 {
     (void)self;
-    return !hb_audio_power_live(&hb_shared->daemon_audio_us) &&
+    return !hb_audio_power_live(&hb_shared->speech_audio_us) &&
+           !hb_audio_power_live(&hb_shared->daemon_audio_us) &&
            !hb_audio_power_live(&hb_shared->surface_audio_us);
 }
 
