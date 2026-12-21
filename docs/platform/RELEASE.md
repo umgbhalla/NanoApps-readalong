@@ -1,6 +1,6 @@
-# RC5 Vocalizer, background keys and screen-off playback
+# RC5.1 ReadAlong platform
 
-[Download the P2 + P5 + P8 runtime](releases/NanoApps-P2-P5-P8-RC5.zip).
+[Download the P2 + P5 + P8 runtime](releases/NanoApps-RC5.1.zip).
 Use only with an existing NanoApps disk bootstrap on RetailOS 1.1.2
 (39A10023), ABI 2. This is a disk runtime update. It contains no firmware,
 ReadAlong app, books or speech demo. No device was used for this release.
@@ -19,21 +19,22 @@ the display to turn off during P8 playback and asks RetailOS to defer
 unforced system sleep. See [power checks](P8.md#screen-off-playback).
 RC4.2 retains a confirmed jack connection across transient read failures
 and reserves worker trace space for pause and error events. See [wired
-pause](unplug.md). Earlier releases are [RC4.2](releases/NanoApps-P2-P8-RC4.2.zip), [RC4.1](releases/NanoApps-P2-P8-RC4.1.zip),
+pause](unplug.md). Earlier releases are [NanoApps-P2-P5-P8-RC5.zip](releases/NanoApps-P2-P5-P8-RC5.zip),
+[RC4.2](releases/NanoApps-P2-P8-RC4.2.zip), [RC4.1](releases/NanoApps-P2-P8-RC4.1.zip),
 [RC4 keys only](releases/NanoApps-P2-P8-RC4.zip)
 and [RC3](releases/NanoApps-P2-P8-RC3.zip).
 
 | File inside the ZIP | Bytes | Role |
 |---|---:|---|
-| Library/resident.hbapp | 60752 | Foreground priority, Home routing and power listener |
+| Library/resident.hbapp | 61020 | Foreground priority, Home routing and power listener |
 | Library/audiod.hbapp | 60068 | Playback, sentence map, wired pause and power updates |
 | Library/positiond.hbapp | 188 | Book position for the current boot |
 | Library/resumed.hbapp | 1168 | Two validated disk checkpoints per recording |
 | Library/speechd.hbapp | 59852 | Optional foreground Vocalizer and PCM queue |
 
-Build source `1bf32a619639b26fd795faacb3426a3aeabea563`.
-All five HRL1 images have HBVR metadata, version 1797836804
-(`0x6b28d004`), firmware `0x00010102` and a checked trailing checksum.
+Build source `72638a6f821dee42243557570fd3b71d898eccc3`.
+All five HRL1 images have HBVR metadata, version 1797838750
+(`0x6b28d79e`), firmware `0x00010102` and a checked trailing checksum.
 Use the wrapped files from the ZIP. The raw make outputs lack the wrapper.
 
 ## Verify on the Mac
@@ -43,11 +44,11 @@ directory. Keep build.json and SHA256SUMS on the Mac.
 
 ```sh
 set -e
-ZIP=docs/platform/releases/NanoApps-P2-P5-P8-RC5.zip
-echo "758ff800ed7ca61debe316007deb4ba0b902768ec34879d1c4ce07b3b14c5fcf  $ZIP" | shasum -a 256 -c -
+ZIP=docs/platform/releases/NanoApps-RC5.1.zip
+echo "31999b73578eeab5b97f598f24ebeff452d2fa3ce5248d6e861e670ff9c7210b  $ZIP" | shasum -a 256 -c -
 echo "b9d924e8f2fa52f541208f4a12b32395b31576f21cbd26d9f87c9fa194d0b59a  docs/platform/releases/ReadAlong-Vocalizer-RC5.zip" | shasum -a 256 -c -
 mkdir -p build
-STAGE=$(mktemp -d "$PWD/build/rc5-XXXXXX")
+STAGE=$(mktemp -d "$PWD/build/runtime-XXXXXX")
 unzip -q "$ZIP" -d "$STAGE"
 (cd "$STAGE" && shasum -a 256 -c SHA256SUMS)
 printf '%s\n' "$STAGE"
@@ -97,7 +98,7 @@ If the device fails to launch, keys leak, audio stalls or any readback
 differs, stop the trial. Remount the verified volume. Stage and compare
 the backed-up files under temporary names. Restore the old resident and
 each prior service before restarting. For a previously absent service,
-remove only the RC5 copy after its hash matches the release. Preserve
+remove only the release copy after its hash matches the release. Preserve
 unrelated files and reading progress. Restore the paired app if it changed
 and needs the newer resident. Sync, compare with the backup hashes, eject
 and restart. Check the prior Home screen, app launch and stock controls.
@@ -115,15 +116,19 @@ for name in silver_resident audiod positiond resumed speechd; do
     slot=$name
     if [ "$name" = silver_resident ]; then slot=resident; fi
     nice -n 10 python3 tools/wrap_resident_slot.py \
-      "system/$name/build/$name.hbapp" "build/rc5-rebuilt/Library/$slot.hbapp" \
-      --version 1797836804
-    cmp "build/rc5-rebuilt/Library/$slot.hbapp" "$STAGE/Library/$slot.hbapp"
+      "system/$name/build/$name.hbapp" "build/runtime-rebuilt/Library/$slot.hbapp" \
+      --version 1797838750
+    cmp "build/runtime-rebuilt/Library/$slot.hbapp" "$STAGE/Library/$slot.hbapp"
 done
 nice -n 10 make -j2 -C tests/platform test
 ```
 
 The pinned version above is only for reproducing this source. Use a new
 source timestamp for a later release.
+
+### RC5.1
+
+Foreground apps can [request Home](home.md). Guest r9f6bf9 verified two requested exits, one physical exit and P8 reattachment. Clean build r722105.
 
 ### RC5
 

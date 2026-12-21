@@ -1,8 +1,17 @@
 # Platform handoff for the next ReadAlong session
 
-## All six requested items complete
+## Session 4 platform work
 
-RC5 release e860772 is the latest runtime. See [release](RELEASE.md).
+A complete. Source 72638a6 and tests 3560311. RC5.1, [Home API](home.md),
+guest r9f6bf9 and host/ARM r722105. All five guest payloads matched.
+Next B launch scanout, C stock publication, D background voice and
+chapter gap, E combined RC6. Check the bus before each. No device work.
+Use build/platform-work/rc6 scripts for private builds. Do not overwrite
+the main reader checkout. Keep the release procedure in RELEASE.md current.
+
+## Earlier six requested items complete
+
+RC5 release e860772 was the baseline. See [release](RELEASE.md).
 P6 is a feasibility result. Keep stock Music separate. Use the
 existing P8 controls. No device changes were made. Route physical
 verification through Claude. The checkpoints below the session 3
